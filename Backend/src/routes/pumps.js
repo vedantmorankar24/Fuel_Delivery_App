@@ -1,0 +1,103 @@
+const router = require('express').Router();
+const { query } = require('../db');
+const { auth, requireRole } = require('../middleware/auth');
+const { FUEL_TYPES, validCoords, POINT } = require('../utils');
+
+// GET /api/pumps/nearby?lat=..&lng=..&fuel_type=petrol&litres=3&radius_km=15
+// Public: shows open pumps that have enough stock, nearest first.
+router.get('/nearby', async (req, res, next) => {
+  try {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const litres = Number(req.query.litres || 1);
+    const radiusKm = Number(req.query.radius_km || process.env.PUMP_SEARCH_RADIUS_KM || 15);
+    const fuelType = req.query.fuel_type;
+
+    if (!validCoords(lat, lng)) return res.status(400).json({ error: 'Valid lat and lng are required' });
+    if (!FUEL_TYPES.includes(fuelType)) return res.status(400).json({ error: `fuel_type must be one of ${FUEL_TYPES.join(', ')}` });
+    if (!(litres > 0)) return res.status(400).json({ error: 'litres must be greater than 0' });
+
+    const r = await query(
+      `SELECT p.id, p.name, p.address,
+              ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng,
+              i.price_per_litre, i.stock_litres,
+              ROUND((ST_Distance(p.location, ${POINT('$2', '$1')}) / 1000)::numeric, 2) AS distance_km
+         FROM pumps p
+         JOIN fuel_inventory i ON i.pump_id = p.id
+        WHERE p.is_open
+          AND i.fuel_type = $3
+          AND i.stock_litres >= $4
+          AND ST_DWithin(p.location, ${POINT('$2', '$1')}, $5)
+        ORDER BY distance_km`,
+      [lat, lng, fuelType, litres, radiusKm * 1000]
+    );
+    res.json({ count: r.rowCount, pumps: r.rows });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// POST /api/pumps  { name, address, lat, lng }   (pump owner)
+router.post('/', auth, requireRole('pump_owner'), async (req, res, next) => {
+  try {
+    const { name, address } = req.body;
+    const lat = Number(req.body.lat);
+    const lng = Number(req.body.lng);
+    if (!name || !validCoords(lat, lng)) return res.status(400).json({ error: 'name, lat and lng are required' });
+
+    const r = await query(
+      `INSERT INTO pumps (owner_id, name, address, location)
+       VALUES ($1, $2, $3, ${POINT('$5', '$4')}) RETURNING id, name, address, is_open`,
+      [req.user.id, name, address || null, lat, lng]
+    );
+    res.status(201).json({ pump: r.rows[0] });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// GET /api/pumps/mine   (pump owner)
+router.get('/mine', auth, requireRole('pump_owner'), async (req, res, next) => {
+  try {
+    const r = await query(
+      `SELECT p.id, p.name, p.address, p.is_open,
+              COALESCE(json_agg(json_build_object('fuel_type', i.fuel_type,
+                       'price_per_litre', i.price_per_litre, 'stock_litres', i.stock_litres))
+                       FILTER (WHERE i.id IS NOT NULL), '[]') AS inventory
+         FROM pumps p LEFT JOIN fuel_inventory i ON i.pump_id = p.id
+        WHERE p.owner_id = $1 GROUP BY p.id ORDER BY p.id`,
+      [req.user.id]
+    );
+    res.json({ pumps: r.rows });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// PUT /api/pumps/:id/inventory  { fuel_type, price_per_litre, stock_litres }   (pump owner)
+router.put('/:id/inventory', auth, requireRole('pump_owner'), async (req, res, next) => {
+  try {
+    const { fuel_type } = req.body;
+    const price = Number(req.body.price_per_litre);
+    const stock = Number(req.body.stock_litres);
+    if (!FUEL_TYPES.includes(fuel_type) || !(price > 0) || !(stock >= 0)) {
+      return res.status(400).json({ error: 'fuel_type, price_per_litre (>0) and stock_litres (>=0) are required' });
+    }
+    const own = await query('SELECT 1 FROM pumps WHERE id = $1 AND owner_id = $2', [req.params.id, req.user.id]);
+    if (!own.rowCount) return res.status(404).json({ error: 'Pump not found for this owner' });
+
+    const r = await query(
+      `INSERT INTO fuel_inventory (pump_id, fuel_type, price_per_litre, stock_litres)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (pump_id, fuel_type)
+       DO UPDATE SET price_per_litre = EXCLUDED.price_per_litre, stock_litres = EXCLUDED.stock_litres
+       RETURNING fuel_type, price_per_litre, stock_litres`,
+      [req.params.id, fuel_type, price, stock]
+    );
+    res.json({ inventory: r.rows[0] });
+  } catch (e) {
+    next(e);
+  }
+});
+
+module.exports = router;
