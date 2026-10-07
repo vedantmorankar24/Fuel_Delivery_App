@@ -95,6 +95,9 @@ CREATE TABLE complaints (
   description TEXT,
   status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','in_review','resolved','rejected')),
   resolution  TEXT,
+  refund_amount NUMERIC(10,2) CHECK (refund_amount >= 0),
+  resolved_by   INT REFERENCES users(id),
+  resolved_at   TIMESTAMPTZ,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

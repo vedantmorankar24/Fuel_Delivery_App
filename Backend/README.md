@@ -45,6 +45,11 @@ Send `Authorization: Bearer <token>` on every protected route.
 | PATCH | /api/orders/:id/start | driver | - |
 | POST | /api/orders/:id/deliver | driver | otp, lat, lng |
 | POST | /api/orders/:id/cancel | customer | - |
+| POST | /api/complaints | customer, driver | order_id, type, description |
+| GET | /api/complaints/my | customer, driver | - |
+| GET | /api/complaints?status=open | admin | optional status filter |
+| GET | /api/complaints/:id | owner of the complaint, admin | - |
+| PATCH | /api/complaints/:id | admin | status (in_review / resolved / rejected), resolution, refund_amount |
 
 Order status flow: `requested` -> `driver_assigned` -> `on_the_way` -> `delivered` (or `cancelled`).
 
@@ -60,6 +65,10 @@ Order status flow: `requested` -> `driver_assigned` -> `on_the_way` -> `delivere
    Try again with the customer's lat/lng and a wrong OTP -> "Wrong OTP".
    Then use the right OTP and location -> `delivered`.
 
+Complaint types: wrong_quantity, late_delivery, payment_issue, driver_behaviour, fuel_quality, other.
+A complaint on a delivered order sets the order to `disputed` until every complaint on it is resolved or rejected.
+If you already have a database, run `sql/migration_001_complaints.sql` once in pgAdmin to add the new columns.
+
 ## 4. Business rules (all editable in `.env`)
 
 - Max litres per order: `MAX_LITRES_PER_ORDER`
@@ -71,6 +80,6 @@ Order status flow: `requested` -> `driver_assigned` -> `on_the_way` -> `delivere
 
 - Retry driver assignment for orders stuck in `requested`, plus a scoring function (distance, ETA, rating)
 - Razorpay test payment and refund (`payments` table is ready)
-- Complaints and ratings routes (tables are ready)
+- Ratings route (table is ready)
 - Socket.IO for live tracking, then the React dashboard
 - Move the OTP to a hashed value and add rate limiting before any real-world use

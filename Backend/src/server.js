@@ -13,6 +13,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/pumps', require('./routes/pumps'));
 app.use('/api/drivers', require('./routes/drivers'));
 app.use('/api/orders', require('./routes/orders'));
+app.use('/api/complaints', require('./routes/complaints'));
 
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
 
