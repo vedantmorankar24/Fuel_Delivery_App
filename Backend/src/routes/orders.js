@@ -3,6 +3,9 @@ const crypto = require('crypto');
 const { pool, query } = require('../db');
 const { auth, requireRole } = require('../middleware/auth');
 const { FUEL_TYPES, validCoords, POINT } = require('../utils');
+const { refundPaidOrder } = require('../services/refunds');
+const { pickDriver } = require('../services/assignment');
+const { emitOrderStatus, emitJobAssigned } = require('../services/realtime');
 
 const MAX_LITRES = Number(process.env.MAX_LITRES_PER_ORDER || 5);
 const BASE_FEE = Number(process.env.DELIVERY_BASE_FEE || 30);
@@ -71,16 +74,10 @@ router.post('/', auth, requireRole('customer'), async (req, res, next) => {
     // 3) reserve the stock
     await client.query('UPDATE fuel_inventory SET stock_litres = stock_litres - $1 WHERE id = $2', [litres, pump.inv_id]);
 
-    // 4) nearest available driver to the pump (SKIP LOCKED: two orders cannot grab the same driver)
-    const drv = await client.query(
-      `SELECT d.user_id FROM drivers d
-        WHERE d.is_available AND d.current_location IS NOT NULL
-          AND ST_DWithin(d.current_location, (SELECT location FROM pumps WHERE id = $1), $2)
-        ORDER BY ST_Distance(d.current_location, (SELECT location FROM pumps WHERE id = $1))
-        LIMIT 1 FOR UPDATE SKIP LOCKED`,
-      [pump.pump_id, SEARCH_M]
-    );
-    const driverId = drv.rowCount ? drv.rows[0].user_id : null;
+    // 4) best free driver for this pump, scored by distance and rating (see services/assignment.js).
+    //    The driver row is locked, so two orders cannot take the same driver.
+    const pick = await pickDriver(client, pump.pump_id);
+    const driverId = pick ? pick.driverId : null;
     if (driverId) await client.query('UPDATE drivers SET is_available = false WHERE user_id = $1', [driverId]);
 
     // 5) create the order with a 4-digit delivery OTP
@@ -96,10 +93,13 @@ router.post('/', auth, requireRole('customer'), async (req, res, next) => {
     await client.query('COMMIT');
 
     const o = await query(`SELECT ${ORDER_COLS} FROM orders o WHERE o.id = $1`, [ins.rows[0].id]);
+    emitOrderStatus(o.rows[0]);                                                     // live: customer, driver and trackers
+    if (o.rows[0].driver_id) emitJobAssigned(o.rows[0].driver_id, o.rows[0].id);
     res.status(201).json({
       order: { ...o.rows[0], otp },  // only the customer ever sees the OTP
       pump: { id: pump.pump_id, name: pump.name, distance_km: round2(Number(pump.distance_km)) },
       driver_assigned: Boolean(driverId),
+      assignment: pick ? { distance_km: round2(pick.distance_km), rating: round2(pick.rating), score: Math.round(pick.score * 1000) / 1000 } : null,
     });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
@@ -155,16 +155,47 @@ router.get('/:id/track', auth, requireRole('customer'), async (req, res, next) =
   }
 });
 
+// ---------- POST /api/orders/:id/resend-otp  (customer) ----------
+// Issues a new delivery OTP (valid another 30 minutes, wrong-attempt counter reset). Use it when the
+// OTP has expired or was forgotten. The old OTP stops working. Only while the order is assigned or on the way.
+router.post('/:id/resend-otp', auth, requireRole('customer'), async (req, res, next) => {
+  try {
+    const o = await query('SELECT status FROM orders WHERE id = $1 AND customer_id = $2', [req.params.id, req.user.id]);
+    if (!o.rowCount) return res.status(404).json({ error: 'Order not found' });
+    if (!['driver_assigned', 'on_the_way'].includes(o.rows[0].status)) {
+      return res.status(409).json({ error: `Order is ${o.rows[0].status}. A new OTP can only be issued while it is assigned or on the way` });
+    }
+    const otp = String(crypto.randomInt(1000, 10000));
+    const r = await query(
+      `UPDATE orders SET otp_code = $3, otp_expires_at = now() + interval '${OTP_MINUTES} minutes',
+              otp_attempts = 0, updated_at = now()
+        WHERE id = $1 AND customer_id = $2 AND status IN ('driver_assigned', 'on_the_way')
+        RETURNING id, otp_expires_at`,
+      [req.params.id, req.user.id, otp]
+    );
+    if (!r.rowCount) return res.status(409).json({ error: 'The order changed. Please try again' });
+    res.json({ ok: true, order_id: r.rows[0].id, otp, expires_at: r.rows[0].otp_expires_at });
+  } catch (e) {
+    next(e);
+  }
+});
+
 // ---------- PATCH /api/orders/:id/start  (driver: driver_assigned -> on_the_way) ----------
 router.patch('/:id/start', auth, requireRole('driver'), async (req, res, next) => {
   try {
+    // Optional rule (REQUIRE_PAYMENT_BEFORE_START=true in .env): the trip cannot start until the order is paid.
+    if (process.env.REQUIRE_PAYMENT_BEFORE_START === 'true') {
+      const paid = await query(`SELECT 1 FROM payments WHERE order_id = $1 AND status = 'paid'`, [req.params.id]);
+      if (!paid.rowCount) return res.status(402).json({ error: 'Payment is required before the trip can start' });
+    }
     const r = await query(
       `UPDATE orders SET status = 'on_the_way', updated_at = now()
-        WHERE id = $1 AND driver_id = $2 AND status = 'driver_assigned' RETURNING id, status`,
+        WHERE id = $1 AND driver_id = $2 AND status = 'driver_assigned' RETURNING id, status, customer_id, driver_id`,
       [req.params.id, req.user.id]
     );
     if (!r.rowCount) return res.status(409).json({ error: 'Order is not in driver_assigned state for you' });
-    res.json({ order: r.rows[0] });
+    emitOrderStatus(r.rows[0]);
+    res.json({ order: { id: r.rows[0].id, status: r.rows[0].status } });
   } catch (e) {
     next(e);
   }
@@ -181,7 +212,7 @@ router.post('/:id/deliver', auth, requireRole('driver'), async (req, res, next) 
     if (!validCoords(lat, lng) || !otp) return res.status(400).json({ error: 'otp, lat and lng are required' });
 
     const r = await query(
-      `SELECT status, otp_code, otp_attempts, otp_expires_at < now() AS expired,
+      `SELECT status, customer_id, otp_code, otp_attempts, otp_expires_at < now() AS expired,
               ST_Distance(delivery_location, ${POINT('$4', '$3')}) AS dist_m
          FROM orders WHERE id = $1 AND driver_id = $2`,
       [req.params.id, req.user.id, lat, lng]
@@ -201,6 +232,7 @@ router.post('/:id/deliver', auth, requireRole('driver'), async (req, res, next) 
 
     await query(`UPDATE orders SET status = 'delivered', updated_at = now() WHERE id = $1`, [req.params.id]);
     await query('UPDATE drivers SET is_available = true WHERE user_id = $1', [req.user.id]);
+    emitOrderStatus({ id: Number(req.params.id), status: 'delivered', customer_id: o.customer_id, driver_id: req.user.id });
     res.json({ ok: true, status: 'delivered' });
   } catch (e) {
     next(e);
@@ -208,6 +240,7 @@ router.post('/:id/deliver', auth, requireRole('driver'), async (req, res, next) 
 });
 
 // ---------- POST /api/orders/:id/cancel  (customer, before the driver is on the way) ----------
+// Restores the stock, frees the driver and, if the order was paid, refunds the payment automatically.
 router.post('/:id/cancel', auth, requireRole('customer'), async (req, res, next) => {
   const client = await pool.connect();
   try {
@@ -215,7 +248,7 @@ router.post('/:id/cancel', auth, requireRole('customer'), async (req, res, next)
     const r = await client.query(
       `UPDATE orders SET status = 'cancelled', updated_at = now()
         WHERE id = $1 AND customer_id = $2 AND status IN ('requested','driver_assigned')
-        RETURNING pump_id, fuel_type, litres, driver_id`,
+        RETURNING id, customer_id, pump_id, fuel_type, litres, driver_id`,
       [req.params.id, req.user.id]
     );
     if (!r.rowCount) {
@@ -229,7 +262,12 @@ router.post('/:id/cancel', auth, requireRole('customer'), async (req, res, next)
     );
     if (o.driver_id) await client.query('UPDATE drivers SET is_available = true WHERE user_id = $1', [o.driver_id]);
     await client.query('COMMIT');
-    res.json({ ok: true, status: 'cancelled' });
+    emitOrderStatus({ id: o.id, status: 'cancelled', customer_id: o.customer_id, driver_id: o.driver_id });
+
+    // If the customer had already paid, send the money back. The order stays cancelled even if the
+    // refund cannot be done right now: the response then says "pending" and an admin can retry it.
+    const refund = await refundPaidOrder(req.params.id, 'order cancelled by customer');
+    res.json({ ok: true, status: 'cancelled', ...(refund.status !== 'none' ? { refund } : {}) });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     next(e);

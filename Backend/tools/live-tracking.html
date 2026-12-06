@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live tracking demo (Socket.IO)</title>
+<style>
+  :root { --bg:#f4f6fb; --card:#fff; --text:#1a1f2b; --muted:#5b6678; --line:#dde3ee; --brand:#1F3864; --ok:#1f7a3d; --bad:#b42318; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f141c; --card:#171e29; --text:#e8edf5; --muted:#9aa7bb; --line:#2a3445; --brand:#2c4f94; --ok:#59c47f; --bad:#ff8a80; } }
+  body { font-family: Arial, sans-serif; background:var(--bg); color:var(--text); max-width:760px; margin:20px auto; padding:0 14px; }
+  h1 { font-size:20px; } h3 { margin:16px 0 6px; font-size:15px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:12px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
+  input, select { padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); width:100%; box-sizing:border-box; }
+  button { margin:10px 8px 0 0; padding:9px 14px; background:var(--brand); color:#fff; border:0; border-radius:6px; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:10px; min-height:90px; white-space:pre-wrap; font-size:12px; }
+  .big { font-size:22px; font-weight:bold; } .muted { color:var(--muted); font-size:13px; } .ok { color:var(--ok); } .bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<h1>Live tracking demo (Socket.IO)</h1>
+<p class="muted">Open this page in two windows. Sign in as a <b>customer</b> in one (demo: customer@demo.com) and as the <b>driver</b> in the other (driver1@demo.com), both with the demo password. The customer tracks the order and sees the driver move while the driver window drives (demo path).</p>
+
+<div class="card">
+  <label for="api">API address</label><input id="api">
+  <label for="email">Email</label><input id="email" value="customer@demo.com">
+  <label for="pw">Password</label><input id="pw" type="password">
+  <button id="login">Sign in</button> <span id="who" class="muted"></span>
+</div>
+
+<div id="customer" class="card" hidden>
+  <h3>Customer: track an order</h3>
+  <label for="orders">My orders</label><select id="orders"></select>
+  <button id="track">Track this order</button><button class="ghost" id="reload">Reload orders</button>
+  <p>Status: <span id="status" class="big">-</span></p>
+  <p>Driver position: <span id="pos">-</span> <a id="map" href="#" target="_blank" rel="noopener" hidden>Open on the map</a></p>
+</div>
+
+<div id="driver" class="card" hidden>
+  <h3>Driver: your job</h3>
+  <p id="job" class="muted">Looking for your active order...</p>
+  <button id="start">Start trip</button><button id="drive">Drive to the customer (demo)</button><button class="ghost" id="stop">Stop</button>
+  <p class="muted">Demo path: starts about 1.7 km away and sends a new position every 2 seconds. A real driver app sends its GPS position instead.</p>
+</div>
+
+<h3>Events</h3>
+<pre id="log"></pre>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let token = null, role = null, socket = null, job = null, timer = null;
+const params = new URLSearchParams(location.search);
+$('api').value = params.get('api') || location.origin;
+const base = () => $('api').value.trim().replace(/\/$/, '');
+const log = (m) => { $('log').textContent = new Date().toLocaleTimeString() + '  ' + m + '\n' + $('log').textContent; };
+
+async function api(path, opts = {}) {
+  const res = await fetch(base() + '/api' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Request failed (' + res.status + ')');
+  return data;
+}
+function loadSocketLibrary() {
+  return new Promise((resolve, reject) => {
+    if (window.io) return resolve();
+    const s = document.createElement('script');
+    s.src = base() + '/socket.io/socket.io.js';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Could not load the Socket.IO library from ' + base()));
+    document.head.appendChild(s);
+  });
+}
+async function connect() {
+  await loadSocketLibrary();
+  if (socket) socket.disconnect();
+  socket = io(base(), { auth: { token } });
+  socket.on('connect', () => log('connected to the live channel'));
+  socket.on('connect_error', (e) => log('connection refused: ' + e.message));
+  socket.on('order:status', (e) => { log('order:status  ' + JSON.stringify(e)); if (role === 'customer') $('status').textContent = e.status.replace(/_/g, ' '); if (role === 'driver') loadJob(); });
+  socket.on('job:assigned', (e) => { log('job:assigned  ' + JSON.stringify(e)); loadJob(); });
+  socket.on('driver:location', (e) => {
+    log('driver:location  ' + JSON.stringify(e));
+    $('pos').textContent = e.lat.toFixed(5) + ', ' + e.lng.toFixed(5) + ' (' + new Date(e.at).toLocaleTimeString() + ')';
+    $('map').href = 'https://www.openstreetmap.org/?mlat=' + e.lat + '&mlon=' + e.lng + '#map=16/' + e.lat + '/' + e.lng;
+    $('map').hidden = false;
+  });
+}
+
+$('login').onclick = async () => {
+  try {
+    const d = await api('/auth/login', { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('pw').value }) });
+    token = d.token; role = d.user.role;
+    $('who').textContent = d.user.name + ' (' + role + ')';
+    $('customer').hidden = role !== 'customer'; $('driver').hidden = role !== 'driver';
+    if (role !== 'customer' && role !== 'driver') { log('This demo is for customer and driver accounts.'); return; }
+    await connect();
+    if (role === 'customer') await loadOrders(); else await loadJob();
+  } catch (e) { log('ERROR  ' + e.message); }
+};
+
+async function loadOrders() {
+  const d = await api('/orders/my');
+  $('orders').replaceChildren(...d.orders.map((o) => { const op = document.createElement('option'); op.value = o.id; op.textContent = '#' + o.id + '  ' + o.status.replace(/_/g, ' ') + '  \u20B9' + o.total; return op; }));
+  if (d.orders.length === 0) log('You have no orders yet. Place one first (POST /api/orders).');
+}
+$('reload').onclick = () => loadOrders().catch((e) => log('ERROR  ' + e.message));
+$('track').onclick = () => {
+  const id = Number($('orders').value);
+  socket.emit('track:order', { order_id: id }, (ack) => {
+    log('track:order  ' + JSON.stringify(ack));
+    if (!ack.ok) return;
+    $('status').textContent = ack.order.status.replace(/_/g, ' ');
+    if (ack.order.driver_location) { const l = ack.order.driver_location; $('pos').textContent = l.lat.toFixed(5) + ', ' + l.lng.toFixed(5); } else $('pos').textContent = 'not available';
+  });
+};
+
+async function loadJob() {
+  const d = await api('/orders/my');
+  const active = d.orders.find((o) => ['driver_assigned', 'on_the_way'].includes(o.status));
+  if (!active) { job = null; $('job').textContent = 'No active job. Wait for an order, or ask a customer to place one.'; return; }
+  job = (await api('/orders/' + active.id)).order;
+  $('job').textContent = 'Order #' + job.id + ' (' + job.status.replace(/_/g, ' ') + ') to ' + job.lat.toFixed(5) + ', ' + job.lng.toFixed(5);
+  socket.emit('track:order', { order_id: job.id }, () => {});
+}
+$('start').onclick = async () => { try { await api('/orders/' + job.id + '/start', { method: 'PATCH' }); log('trip started'); await loadJob(); } catch (e) { log('ERROR  ' + e.message); } };
+$('drive').onclick = () => {
+  if (!job) return log('No active job.');
+  clearInterval(timer);
+  const steps = 12; let i = 0;
+  const from = { lat: job.lat + 0.012, lng: job.lng + 0.012 };
+  timer = setInterval(async () => {
+    i++;
+    const k = i / steps;
+    const lat = from.lat + (job.lat - from.lat) * k, lng = from.lng + (job.lng - from.lng) * k;
+    try { await api('/drivers/location', { method: 'PUT', body: JSON.stringify({ lat, lng }) }); log('sent position ' + lat.toFixed(5) + ', ' + lng.toFixed(5)); } catch (e) { log('ERROR  ' + e.message); }
+    if (i >= steps) { clearInterval(timer); log('arrived (demo)'); }
+  }, 2000);
+};
+$('stop').onclick = () => { clearInterval(timer); log('stopped'); };
+</script>
+</body>
+</html>

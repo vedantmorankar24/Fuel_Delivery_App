@@ -74,6 +74,42 @@ router.get('/mine', auth, requireRole('pump_owner'), async (req, res, next) => {
   }
 });
 
+// GET /api/pumps/mine/orders?limit=50   (pump owner)
+// Recent orders supplied by the owner's pumps. Customer details are not included.
+router.get('/mine/orders', auth, requireRole('pump_owner'), async (req, res, next) => {
+  try {
+    const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
+    if (!Number.isInteger(limit) || limit < 1) return res.status(400).json({ error: 'limit must be 1 or more' });
+    const r = await query(
+      `SELECT o.id, p.name AS pump_name, o.fuel_type, o.litres, o.total, o.status, o.created_at
+         FROM orders o JOIN pumps p ON p.id = o.pump_id
+        WHERE p.owner_id = $1 ORDER BY o.id DESC LIMIT $2`,
+      [req.user.id, Math.min(limit, 200)]
+    );
+    res.json({ count: r.rowCount, orders: r.rows });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// PATCH /api/pumps/:id  { is_open: true | false }   (pump owner)
+// Opens or closes one of the owner's pumps. A closed pump is not offered to customers.
+router.patch('/:id', auth, requireRole('pump_owner'), async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Pump not found for this owner' });
+    if (typeof req.body.is_open !== 'boolean') return res.status(400).json({ error: 'is_open must be true or false' });
+    const r = await query(
+      'UPDATE pumps SET is_open = $3 WHERE id = $1 AND owner_id = $2 RETURNING id, name, address, is_open',
+      [id, req.user.id, req.body.is_open]
+    );
+    if (!r.rowCount) return res.status(404).json({ error: 'Pump not found for this owner' });
+    res.json({ pump: r.rows[0] });
+  } catch (e) {
+    next(e);
+  }
+});
+
 // PUT /api/pumps/:id/inventory  { fuel_type, price_per_litre, stock_litres }   (pump owner)
 router.put('/:id/inventory', auth, requireRole('pump_owner'), async (req, res, next) => {
   try {

@@ -1,27 +1,33 @@
 require('dotenv').config(); // must be first, before db.js is loaded
 
-const express = require('express');
-const cors = require('cors');
+// ---- start-up checks: stop at once with a clear message instead of failing later on every login ----
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL is not set. Copy .env.example to .env and fill it in.');
+  process.exit(1);
+}
+if (!process.env.JWT_SECRET) {
+  console.error('JWT_SECRET is not set. Copy .env.example to .env and set a long random text.');
+  process.exit(1);
+}
+if (process.env.JWT_SECRET.length < 16 || process.env.JWT_SECRET === 'change_this_to_a_long_random_string') {
+  console.warn('Warning: JWT_SECRET is short or still the example value. Use a long random text before you deploy.');
+}
 
-const app = express();
-app.use(cors());
-app.use(express.json());
+const http = require('http');
+const app = require('./app');
+const { attachRealtime } = require('./services/realtime');
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
-
-app.use('/api/auth', require('./routes/auth'));
-app.use('/api/pumps', require('./routes/pumps'));
-app.use('/api/drivers', require('./routes/drivers'));
-app.use('/api/orders', require('./routes/orders'));
-app.use('/api/complaints', require('./routes/complaints'));
-
-app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
-
-// central error handler: log the real error, send a safe message
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).json({ error: 'Something went wrong on the server' });
-});
+const num = (v, fallback) => (v === undefined || v === '' ? fallback : Number(v));
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));
+const server = http.createServer(app);
+attachRealtime(server);                       // Socket.IO live tracking on the same port
+server.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));
+
+// Every ASSIGNMENT_RETRY_SECONDS (default 30; 0 turns it off): give waiting orders to free drivers,
+// and cancel (with a refund) the orders that waited longer than ASSIGNMENT_TIMEOUT_MINUTES.
+const retrySeconds = num(process.env.ASSIGNMENT_RETRY_SECONDS, 30);
+if (retrySeconds > 0) {
+  const { runAssignmentCycle } = require('./services/assignment');
+  setInterval(() => runAssignmentCycle().catch((e) => console.error('Assignment cycle failed:', e.message)), retrySeconds * 1000).unref();
+}

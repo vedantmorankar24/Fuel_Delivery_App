@@ -6,7 +6,7 @@ const TYPES = ['wrong_quantity', 'late_delivery', 'payment_issue', 'driver_behav
 const STATUSES = ['open', 'in_review', 'resolved', 'rejected'];
 
 const COLS = `c.id, c.order_id, c.raised_by, c.type, c.description, c.status, c.resolution,
-  c.refund_amount, c.resolved_by, c.resolved_at, c.created_at`;
+  c.refund_amount, c.refund_paid, c.resolved_by, c.resolved_at, c.created_at`;
 
 // ---------- POST /api/complaints ----------
 // A customer or a driver raises a complaint about one of their own orders.

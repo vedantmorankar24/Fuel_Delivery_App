@@ -84,8 +84,12 @@ CREATE TABLE payments (
   amount               NUMERIC(10,2) NOT NULL,
   status               TEXT NOT NULL DEFAULT 'created'
                        CHECK (status IN ('created','paid','failed','refunded')),
-  created_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+  refunded_amount      NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (refunded_amount >= 0),
+  razorpay_refund_id   TEXT,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX idx_payments_razorpay_order ON payments (razorpay_order_id);
 
 CREATE TABLE complaints (
   id          SERIAL PRIMARY KEY,
@@ -98,6 +102,7 @@ CREATE TABLE complaints (
   refund_amount NUMERIC(10,2) CHECK (refund_amount >= 0),
   resolved_by   INT REFERENCES users(id),
   resolved_at   TIMESTAMPTZ,
+  refund_paid   BOOLEAN NOT NULL DEFAULT false,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

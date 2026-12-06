@@ -17,7 +17,13 @@ router.post('/register', async (req, res, next) => {
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'name, email and password are required' });
     }
-    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if ([name, email, password].some((v) => typeof v !== 'string')) {
+      return res.status(400).json({ error: 'name, email and password must be text' });
+    }
+    if (name.length > 100) return res.status(400).json({ error: 'name must be at most 100 characters' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return res.status(400).json({ error: 'Enter a valid email address' });
+    if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    if (password.length > 72) return res.status(400).json({ error: 'Password must be at most 72 characters' });
     if (!['customer', 'driver', 'pump_owner'].includes(role)) {
       return res.status(400).json({ error: 'role must be customer, driver or pump_owner' });
     }
@@ -43,6 +49,7 @@ router.post('/login', async (req, res, next) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ error: 'email and password are required' });
+    if (typeof email !== 'string' || typeof password !== 'string') return res.status(400).json({ error: 'email and password must be text' });
 
     const r = await query('SELECT * FROM users WHERE email = lower($1)', [email]);
     const u = r.rows[0];

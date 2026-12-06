@@ -2,6 +2,8 @@ const router = require('express').Router();
 const { query } = require('../db');
 const { auth, requireRole } = require('../middleware/auth');
 const { validCoords, POINT } = require('../utils');
+const { assignWaitingOrders } = require('../services/assignment');
+const { emitDriverLocation } = require('../services/realtime');
 
 router.use(auth, requireRole('driver'));
 
@@ -18,12 +20,14 @@ router.put('/location', async (req, res, next) => {
       `UPDATE drivers SET current_location = ${POINT('$3', '$2')}, updated_at = now() WHERE user_id = $1`,
       [req.user.id, lat, lng]
     );
-    await query(
+    const logged = await query(
       `INSERT INTO tracking_logs (order_id, driver_id, location)
        SELECT id, $1, ${POINT('$3', '$2')} FROM orders
-        WHERE driver_id = $1 AND status IN ('driver_assigned', 'on_the_way')`,
+        WHERE driver_id = $1 AND status IN ('driver_assigned', 'on_the_way') RETURNING order_id`,
       [req.user.id, lat, lng]
     );
+    logged.rows.forEach((row) => emitDriverLocation(row.order_id, lat, lng));   // live: people tracking these orders
+    assignWaitingOrders().catch(() => {}); // a waiting order may now have a driver in range
     res.json({ ok: true });
   } catch (e) {
     next(e);
@@ -44,6 +48,7 @@ router.put('/availability', async (req, res, next) => {
       return res.status(409).json({ error: 'You have an active delivery' });
     }
     await query('UPDATE drivers SET is_available = $2 WHERE user_id = $1', [req.user.id, req.body.is_available]);
+    if (req.body.is_available) assignWaitingOrders().catch(() => {}); // give waiting orders to this driver
     res.json({ ok: true, is_available: req.body.is_available });
   } catch (e) {
     next(e);

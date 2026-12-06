@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Razorpay test payment (developer page)</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; color: #1a1a1a; }
+  h1 { font-size: 22px; color: #1F3864; }
+  label { display: block; margin-top: 12px; font-weight: bold; }
+  input { width: 100%; padding: 8px; box-sizing: border-box; font-family: monospace; }
+  button { margin: 14px 8px 0 0; padding: 10px 16px; background: #1F3864; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+  button.secondary { background: #5a6b85; }
+  pre { background: #f2f2f2; padding: 12px; overflow: auto; min-height: 120px; white-space: pre-wrap; }
+  .note { background: #fff6dd; border: 1px solid #e6c866; padding: 10px; margin: 12px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Razorpay test payment (developer page)</h1>
+<div class="note">
+  Test Mode only. In the Razorpay window use UPI ID <b>success@razorpay</b>, or the test card
+  <b>4718 6091 0820 4366</b> with any future expiry date and any CVV. Use <b>failure@razorpay</b> to test a failed payment.
+</div>
+
+<label for="token">Customer token (from POST /api/auth/login)</label>
+<input id="token" placeholder="eyJ...">
+<label for="orderId">Order id (an order of that customer)</label>
+<input id="orderId" value="1">
+
+<button id="payBtn">1. Create payment and open Razorpay</button>
+<button id="statusBtn" class="secondary">Check payment status</button>
+
+<h3>Result</h3>
+<pre id="out">Nothing yet.</pre>
+
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+  const out = document.getElementById('out');
+  const log = (label, data) => {
+    if (out.textContent === 'Nothing yet.') out.textContent = '';
+    out.textContent += '== ' + label + '\n' + (typeof data === 'string' ? data : JSON.stringify(data, null, 2)) + '\n\n';
+  };
+
+  async function api(path, body) {
+    const token = document.getElementById('token').value.trim();
+    const res = await fetch(path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) { /* no JSON body */ }
+    return { status: res.status, data };
+  }
+
+  document.getElementById('payBtn').onclick = async () => {
+    const orderId = Number(document.getElementById('orderId').value);
+    const r = await api('/api/payments/create', { order_id: orderId });
+    log('POST /api/payments/create', r);
+    if (r.status !== 200 && r.status !== 201) return;
+    const d = r.data;
+
+    const rzp = new Razorpay({
+      key: d.key_id,
+      amount: d.amount,
+      currency: d.currency,
+      name: 'Emergency Fuel Delivery',
+      description: 'Order ' + orderId,
+      order_id: d.razorpay_order_id,
+      handler: async (response) => {
+        log('Razorpay returned', response);
+        const v = await api('/api/payments/verify', response);
+        log('POST /api/payments/verify', v);
+      },
+      modal: { ondismiss: () => log('Checkout', 'closed without paying') },
+      theme: { color: '#1F3864' },
+    });
+    rzp.on('payment.failed', (resp) => log('Payment failed', resp.error));
+    rzp.open();
+  };
+
+  document.getElementById('statusBtn').onclick = async () => {
+    const orderId = Number(document.getElementById('orderId').value);
+    log('GET /api/payments/order/' + orderId, await api('/api/payments/order/' + orderId));
+  };
+</script>
+</body>
+</html>

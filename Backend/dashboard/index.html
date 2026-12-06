@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuel Delivery - Dashboard</title>
+<style>
+  :root { --bg:#f4f6fb; --card:#ffffff; --text:#1a1f2b; --muted:#5b6678; --line:#dde3ee; --brand:#1F3864; --brand-text:#ffffff;
+          --ok:#1f7a3d; --warn:#9a5b00; --bad:#b42318; --info:#1d5fa8; --soft:#eef2f9; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f141c; --card:#171e29; --text:#e8edf5; --muted:#9aa7bb; --line:#2a3445; --brand:#2c4f94; --brand-text:#ffffff;
+            --ok:#59c47f; --warn:#f0b254; --bad:#ff8a80; --info:#7db4ff; --soft:#1e2735; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Arial, Helvetica, sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--brand); color:var(--brand-text); padding:12px 20px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  nav button { background:transparent; color:var(--brand-text); border:0; padding:8px 14px; cursor:pointer; font-size:14px; border-bottom:3px solid transparent; }
+  nav button.active { border-bottom-color:var(--brand-text); font-weight:bold; }
+  main { max-width:1200px; margin:0 auto; padding:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:16px; }
+  .stat .label { color:var(--muted); font-size:13px; }
+  .stat .value { font-size:24px; font-weight:bold; margin:4px 0; }
+  .stat .sub { color:var(--muted); font-size:12px; }
+  h2 { font-size:16px; margin:0 0 12px; }
+  button.primary, button.ghost { padding:8px 14px; border-radius:6px; cursor:pointer; font-size:14px; border:1px solid var(--brand); }
+  button.primary { background:var(--brand); color:var(--brand-text); }
+  button.ghost { background:transparent; color:var(--text); border-color:var(--line); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  input, select { padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); font-size:14px; }
+  label { font-size:13px; color:var(--muted); display:block; margin-bottom:4px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; }
+  tbody tr.click { cursor:pointer; }
+  tbody tr.click:hover { background:var(--soft); }
+  .badge { display:inline-block; padding:2px 9px; border-radius:12px; font-size:12px; border:1px solid currentColor; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); } .info { color:var(--info); } .muted { color:var(--muted); }
+  .error { color:var(--bad); background:var(--soft); border:1px solid var(--bad); border-radius:6px; padding:10px; margin-bottom:12px; }
+  .login { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .login form { width:100%; max-width:360px; }
+  .login input { width:100%; margin-bottom:12px; }
+  .bars { display:flex; align-items:flex-end; gap:10px; height:150px; padding-top:10px; }
+  .bar { flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%; font-size:12px; color:var(--muted); }
+  .bar div { width:100%; max-width:46px; background:var(--brand); border-radius:4px 4px 0 0; min-height:2px; }
+  .bar b { color:var(--text); margin-bottom:3px; }
+  .pager { display:flex; gap:10px; align-items:center; justify-content:flex-end; margin-top:12px; font-size:13px; color:var(--muted); }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; justify-content:flex-end; z-index:10; }
+  .panel { background:var(--card); width:100%; max-width:560px; height:100%; overflow-y:auto; padding:20px; border-left:1px solid var(--line); }
+  .kv { display:grid; grid-template-columns:140px 1fr; gap:6px 12px; font-size:14px; margin-bottom:14px; }
+  .kv span:nth-child(odd) { color:var(--muted); }
+  .section { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
+  .section h3 { font-size:14px; margin:0 0 8px; }
+  .item { background:var(--soft); border-radius:6px; padding:8px 10px; margin-bottom:8px; font-size:13px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .stat.link { cursor:pointer; }
+  .stat.link:hover { border-color:var(--brand); }
+  .notice { color:var(--ok); background:var(--soft); border:1px solid var(--ok); border-radius:6px; padding:10px; margin-bottom:12px; }
+  .form label { margin-top:10px; }
+  .form input, .form select, .form textarea { width:100%; }
+  textarea { padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); font-size:14px; font-family:inherit; }
+  .box { background:var(--soft); border-radius:6px; padding:10px; margin:10px 0; font-size:14px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const { useState, useEffect } = React;
+const html = htm.bind(React.createElement);
+
+// Same server by default. To use the page from another address (for example Live Server),
+// open it as  ...index.html?api=http://localhost:5000
+const API = new URLSearchParams(location.search).get('api') || '';
+
+const money = (v) => '\u20B9' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const when = (s) => (s ? new Date(s).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '-');
+const STATUS_CLASS = { requested: 'info', driver_assigned: 'info', on_the_way: 'warn', delivered: 'ok', cancelled: 'muted', disputed: 'bad',
+  created: 'muted', paid: 'ok', refunded: 'warn', failed: 'bad', open: 'bad', in_review: 'warn', resolved: 'ok', rejected: 'muted' };
+const ORDER_STATUSES = ['requested', 'driver_assigned', 'on_the_way', 'delivered', 'cancelled', 'disputed'];
+const PAGE = 15;
+
+const Badge = ({ value }) => (value
+  ? html`<span className=${'badge ' + (STATUS_CLASS[value] || 'muted')}>${String(value).replace(/_/g, ' ')}</span>`
+  : html`<span className="muted">-</span>`);
+
+async function api(path, token, opts = {}) {
+  const res = await fetch(API + '/api' + path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+  });
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* no JSON body */ }
+  if (!res.ok) {
+    const err = new Error(data.error || 'Request failed (' + res.status + ')');
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+// Loads data when the page opens and again when the dependencies change or reload() is called
+function useLoad(fn, deps) {
+  const [state, setState] = useState({ data: null, error: '', loading: true });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setState((s) => ({ ...s, loading: true, error: '' }));
+    fn().then((d) => { if (live) setState({ data: d, error: '', loading: false }); })
+        .catch((e) => { if (live) setState({ data: null, error: e.message, loading: false }); });
+    return () => { live = false; };
+  }, [...deps, tick]);
+  return { ...state, reload: () => setTick((t) => t + 1) };
+}
+
+function Login({ onLogin }) {
+  const [email, setEmail] = useState('admin@demo.com');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try {
+      const d = await api('/auth/login', null, { method: 'POST', body: JSON.stringify({ email, password }) });
+      if (!['admin', 'pump_owner'].includes(d.user.role)) throw new Error('This dashboard is for admin and pump owner accounts only');
+      onLogin(d.token, d.user);
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  return html`<div className="login"><form className="card" onSubmit=${submit}>
+    <h2>Fuel Delivery Dashboard</h2>
+    ${error && html`<div className="error">${error}</div>`}
+    <label htmlFor="email">Email</label>
+    <input id="email" type="email" value=${email} onInput=${(e) => setEmail(e.target.value)} required />
+    <label htmlFor="password">Password</label>
+    <input id="password" type="password" value=${password} onInput=${(e) => setPassword(e.target.value)} required />
+    <button className="primary" type="submit" disabled=${busy}>${busy ? 'Signing in...' : 'Sign in'}</button>
+  </form></div>`;
+}
+
+const Stat = ({ label, value, sub, onClick }) => html`<div className=${'card stat' + (onClick ? ' link' : '')} onClick=${onClick}>
+  <div className="label">${label}</div><div className="value">${value}</div>${sub && html`<div className="sub">${sub}</div>`}</div>`;
+
+function Overview({ call, go }) {
+  const stats = useLoad(() => call('/admin/stats'), []);
+  const daily = useLoad(() => call('/admin/stats/daily?days=7'), []);
+  const s = stats.data;
+  const max = daily.data ? Math.max(1, ...daily.data.daily.map((d) => d.orders)) : 1;
+  return html`<div>
+    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>Overview</h2>
+      <button className="ghost" onClick=${() => { stats.reload(); daily.reload(); }}>Refresh</button></div>
+    ${stats.error && html`<div className="error">${stats.error}</div>`}
+    ${stats.loading && !s && html`<p className="muted">Loading...</p>`}
+    ${s && html`<div>
+      <div className="grid">
+        <${Stat} label="Total orders" value=${s.orders.total} sub=${s.today.orders + ' today'} />
+        <${Stat} label="Payments received" value=${money(s.payments.received)} sub=${'Refunded ' + money(s.payments.refunded)} />
+        <${Stat} label="Net received" value=${money(s.payments.net)} />
+        <${Stat} label="Pending refunds" value=${s.pending_refunds.count} sub=${money(s.pending_refunds.amount) + ' to pay back'} onClick=${() => go('refunds')} />
+        <${Stat} label="Open complaints" value=${s.complaints.open} sub=${s.complaints.in_review + ' in review, ' + s.complaints.total + ' in total'} onClick=${() => go('complaints')} />
+        <${Stat} label="Average rating" value=${s.ratings.average === null ? '-' : s.ratings.average} sub=${s.ratings.count + ' ratings'} />
+        <${Stat} label="Drivers online" value=${s.drivers.available + ' / ' + s.drivers.total} />
+        <${Stat} label="Pumps open" value=${s.pumps.open + ' / ' + s.pumps.total} />
+      </div>
+      <div className="card" style=${{ marginBottom: 16 }}><h2>Orders by status</h2><div className="chips">
+        ${ORDER_STATUSES.map((st) => html`<span key=${st}><${Badge} value=${st} /> <b>${s.orders.by_status[st]}</b></span>`)}
+      </div></div>
+    </div>`}
+    ${daily.error && html`<div className="error">${daily.error}</div>`}
+    ${daily.data && html`<div className="card"><h2>Orders in the last 7 days</h2><div className="bars">
+      ${daily.data.daily.map((d) => html`<div className="bar" key=${d.date} title=${money(d.order_value)}>
+        <b>${d.orders}</b><div style=${{ height: Math.round((d.orders / max) * 100) + '%' }}></div><span>${d.date.slice(5)}</span></div>`)}
+    </div></div>`}
+  </div>`;
+}
+
+function OrderDetail({ id, call, onClose }) {
+  const d = useLoad(() => call('/admin/orders/' + id), [id]);
+  const x = d.data;
+  return html`<div className="overlay" onClick=${onClose}><div className="panel" onClick=${(e) => e.stopPropagation()}>
+    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>Order #${id}</h2><button className="ghost" onClick=${onClose}>Close</button></div>
+    ${d.error && html`<div className="error">${d.error}</div>`}
+    ${d.loading && !x && html`<p className="muted">Loading...</p>`}
+    ${x && html`<div>
+      <div className="kv">
+        <span>Status</span><span><${Badge} value=${x.order.status} /></span>
+        <span>Fuel</span><span>${x.order.fuel_type}, ${x.order.litres} litres</span>
+        <span>Fuel cost</span><span>${money(x.order.fuel_cost)}</span>
+        <span>Delivery fee</span><span>${money(x.order.delivery_fee)}</span>
+        <span>Total</span><span><b>${money(x.order.total)}</b></span>
+        <span>Created</span><span>${when(x.order.created_at)}</span>
+        <span>Customer</span><span>${x.customer ? x.customer.name + ' (' + x.customer.email + ')' : '-'}</span>
+        <span>Driver</span><span>${x.driver ? x.driver.name + ' (' + x.driver.email + ')' : 'Not assigned'}</span>
+        <span>Pump</span><span>${x.pump ? x.pump.name : '-'}</span>
+        <span>Delivery point</span><span>${x.order.lat.toFixed(5)}, ${x.order.lng.toFixed(5)}</span>
+      </div>
+      <div className="section"><h3>Payments</h3>
+        ${x.payments.length === 0 && html`<p className="muted">No payment yet.</p>`}
+        ${x.payments.map((p) => html`<div className="item" key=${p.id}><${Badge} value=${p.status} /> ${money(p.amount)}
+          ${Number(p.refunded_amount) > 0 && html` , refunded ${money(p.refunded_amount)}`}<br/>
+          <span className="muted">${p.razorpay_payment_id || p.razorpay_order_id}</span></div>`)}
+      </div>
+      <div className="section"><h3>Complaints</h3>
+        ${x.complaints.length === 0 && html`<p className="muted">No complaints.</p>`}
+        ${x.complaints.map((c) => html`<div className="item" key=${c.id}><${Badge} value=${c.status} /> ${c.type.replace(/_/g, ' ')}
+          by ${c.raised_by_name} (${c.raised_by_role})<br/>${c.description}
+          ${c.resolution && html`<br/><span className="muted">Resolution: ${c.resolution}</span>`}
+          ${c.refund_amount && html`<br/><span className="muted">Refund ${money(c.refund_amount)}, ${c.refund_paid ? 'paid back' : 'not paid back yet'}</span>`}</div>`)}
+      </div>
+      <div className="section"><h3>Rating</h3>
+        ${x.rating ? html`<div className="item"><b>${x.rating.rating} / 5</b> ${x.rating.comment || ''}</div>` : html`<p className="muted">Not rated.</p>`}
+      </div>
+      <div className="section"><h3>Last driver position</h3>
+        ${x.tracking.length === 0 ? html`<p className="muted">No positions saved.</p>` : html`<div className="item">
+          ${x.tracking[0].lat.toFixed(5)}, ${x.tracking[0].lng.toFixed(5)}, ${when(x.tracking[0].logged_at)}<br/>
+          <a href=${'https://www.openstreetmap.org/?mlat=' + x.tracking[0].lat + '&mlon=' + x.tracking[0].lng + '#map=17/' + x.tracking[0].lat + '/' + x.tracking[0].lng}
+             target="_blank" rel="noopener">Open on the map</a></div>`}
+      </div>
+    </div>`}
+  </div></div>`;
+}
+
+function Orders({ call }) {
+  const empty = { status: '', from: '', to: '' };
+  const [form, setForm] = useState(empty);
+  const [filters, setFilters] = useState(empty);
+  const [page, setPage] = useState(0);
+  const [openId, setOpenId] = useState(null);
+  const query = () => {
+    const p = new URLSearchParams({ limit: PAGE, offset: page * PAGE });
+    ['status', 'from', 'to'].forEach((k) => { if (filters[k]) p.set(k, filters[k]); });
+    return p.toString();
+  };
+  const list = useLoad(() => call('/admin/orders?' + query()), [filters, page]);
+  const d = list.data;
+  const apply = () => { setFilters(form); setPage(0); };
+  const clear = () => { setForm(empty); setFilters(empty); setPage(0); };
+  return html`<div>
+    <h2>Orders</h2>
+    <div className="card" style=${{ marginBottom: 16 }}><div className="row" style=${{ marginBottom: 0 }}>
+      <div><label htmlFor="f-status">Status</label>
+        <select id="f-status" value=${form.status} onChange=${(e) => setForm({ ...form, status: e.target.value })}>
+          <option value="">All</option>${ORDER_STATUSES.map((s) => html`<option key=${s} value=${s}>${s.replace(/_/g, ' ')}</option>`)}</select></div>
+      <div><label htmlFor="f-from">From</label><input id="f-from" type="date" value=${form.from} onChange=${(e) => setForm({ ...form, from: e.target.value })} /></div>
+      <div><label htmlFor="f-to">To</label><input id="f-to" type="date" value=${form.to} onChange=${(e) => setForm({ ...form, to: e.target.value })} /></div>
+      <button className="primary" id="apply" onClick=${apply}>Apply</button>
+      <button className="ghost" onClick=${clear}>Clear</button>
+      <button className="ghost" onClick=${list.reload}>Refresh</button>
+    </div></div>
+    ${list.error && html`<div className="error">${list.error}</div>`}
+    <div className="card"><div className="scroll"><table>
+      <thead><tr><th>#</th><th>Status</th><th>Customer</th><th>Driver</th><th>Pump</th><th>Fuel</th><th>Litres</th><th>Total</th><th>Payment</th><th>Created</th></tr></thead>
+      <tbody>
+        ${d && d.orders.map((o) => html`<tr className="click" key=${o.id} onClick=${() => setOpenId(o.id)}>
+          <td>${o.id}</td><td><${Badge} value=${o.status} /></td><td>${o.customer_name}</td><td>${o.driver_name || '-'}</td><td>${o.pump_name}</td>
+          <td>${o.fuel_type}</td><td>${o.litres}</td><td>${money(o.total)}</td><td><${Badge} value=${o.payment_status} /></td><td>${when(o.created_at)}</td></tr>`)}
+        ${d && d.orders.length === 0 && html`<tr><td colSpan="10" className="muted">No orders match these filters.</td></tr>`}
+        ${list.loading && !d && html`<tr><td colSpan="10" className="muted">Loading...</td></tr>`}
+      </tbody></table></div>
+      ${d && html`<div className="pager"><span>${d.total === 0 ? '0' : (d.offset + 1) + '-' + Math.min(d.offset + d.orders.length, d.total)} of ${d.total}</span>
+        <button className="ghost" disabled=${page === 0} onClick=${() => setPage(page - 1)}>Previous</button>
+        <button className="ghost" disabled=${(page + 1) * PAGE >= d.total} onClick=${() => setPage(page + 1)}>Next</button></div>`}
+    </div>
+    ${openId !== null && html`<${OrderDetail} id=${openId} call=${call} onClose=${() => setOpenId(null)} />`}
+  </div>`;
+}
+
+
+const COMPLAINT_STATUSES = ['open', 'in_review', 'resolved', 'rejected'];
+const Message = ({ m }) => (m ? html`<div className=${m.type === 'ok' ? 'notice' : 'error'}>${m.text}</div>` : null);
+
+function ComplaintPanel({ complaint, call, onClose, onChanged }) {
+  const [c, setC] = useState(complaint);
+  const [action, setAction] = useState(complaint.status === 'open' ? 'in_review' : 'resolved');
+  const [note, setNote] = useState('');
+  const [refund, setRefund] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [showOrder, setShowOrder] = useState(false);
+  const isOpen = c.status === 'open' || c.status === 'in_review';
+  const needsPay = c.status === 'resolved' && Number(c.refund_amount) > 0 && !c.refund_paid;
+
+  async function submit(e) {
+    e.preventDefault(); setMsg(null);
+    if ((action === 'resolved' || action === 'rejected') && note.trim().length < 3) {
+      setMsg({ type: 'error', text: 'Write a resolution note (at least 3 characters).' }); return;
+    }
+    const body = { status: action };
+    if (note.trim()) body.resolution = note.trim();
+    if (action === 'resolved' && refund !== '') {
+      if (!(Number(refund) >= 0)) { setMsg({ type: 'error', text: 'The refund amount must be 0 or more.' }); return; }
+      body.refund_amount = Number(refund);
+    }
+    setBusy(true);
+    try {
+      const r = await call('/complaints/' + c.id, { method: 'PATCH', body: JSON.stringify(body) });
+      setC({ ...c, ...r.complaint });
+      setMsg({ type: 'ok', text: 'Complaint is now ' + r.complaint.status.replace(/_/g, ' ') + '.' });
+      setNote(''); setRefund(''); setAction('resolved'); onChanged();
+    } catch (err) { setMsg({ type: 'error', text: err.message }); } finally { setBusy(false); }
+  }
+
+  async function payRefund() {
+    if (!confirm('Pay back ' + money(c.refund_amount) + ' to the customer through Razorpay?')) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await call('/payments/refund', { method: 'POST', body: JSON.stringify({ complaint_id: c.id }) });
+      setC({ ...c, refund_paid: true });
+      setMsg({ type: 'ok', text: 'Refund sent. Razorpay refund id ' + r.refund_id });
+      onChanged();
+    } catch (err) { setMsg({ type: 'error', text: err.message }); } finally { setBusy(false); }
+  }
+
+  return html`<div className="overlay" onClick=${onClose}><div className="panel" onClick=${(e) => e.stopPropagation()}>
+    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>Complaint #${c.id}</h2><button className="ghost" onClick=${onClose}>Close</button></div>
+    <div className="kv">
+      <span>Status</span><span><${Badge} value=${c.status} /></span>
+      <span>Type</span><span>${c.type.replace(/_/g, ' ')}</span>
+      <span>Raised by</span><span>${c.raised_by_name} (${c.raised_by_role})</span>
+      <span>Order</span><span>#${c.order_id} <${Badge} value=${c.order_status} />, total ${money(c.order_total)}</span>
+      <span>Created</span><span>${when(c.created_at)}</span>
+    </div>
+    <div className="box">${c.description}</div>
+    ${c.resolution && html`<div className="box"><b>Resolution:</b> ${c.resolution}${Number(c.refund_amount) > 0 && html`<br/>Refund ${money(c.refund_amount)}: ${c.refund_paid ? 'paid back' : 'not paid back yet'}`}</div>`}
+    <${Message} m=${msg} />
+    ${needsPay && html`<div className="box">A refund of <b>${money(c.refund_amount)}</b> is recorded but not paid back yet.<br/><br/>
+      <button className="primary" disabled=${busy} onClick=${payRefund}>Pay refund now</button></div>`}
+    ${isOpen && html`<form className="form section" onSubmit=${submit}>
+      <h3>Update this complaint</h3>
+      <label htmlFor="action">Action</label>
+      <select id="action" value=${action} onChange=${(e) => setAction(e.target.value)}>
+        ${c.status === 'open' && html`<option value="in_review">Mark as in review</option>`}
+        <option value="resolved">Resolve</option><option value="rejected">Reject</option></select>
+      <label htmlFor="note">Resolution note</label>
+      <textarea id="note" rows="3" value=${note} onInput=${(e) => setNote(e.target.value)}></textarea>
+      ${action === 'resolved' && html`<div><label htmlFor="refund">Refund amount (optional, at most ${money(c.order_total)})</label>
+        <input id="refund" type="number" step="0.01" min="0" value=${refund} onInput=${(e) => setRefund(e.target.value)} /></div>`}
+      <div style=${{ marginTop: 12 }}><button className="primary" type="submit" disabled=${busy}>${busy ? 'Saving...' : 'Save'}</button></div>
+    </form>`}
+    <div className="section"><button className="ghost" onClick=${() => setShowOrder(true)}>View order #${c.order_id}</button></div>
+    ${showOrder && html`<${OrderDetail} id=${c.order_id} call=${call} onClose=${() => setShowOrder(false)} />`}
+  </div></div>`;
+}
+
+function Complaints({ call }) {
+  const [status, setStatus] = useState('open');
+  const [selected, setSelected] = useState(null);
+  const list = useLoad(() => call('/complaints' + (status ? '?status=' + status : '')), [status]);
+  const d = list.data;
+  return html`<div>
+    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>Complaints</h2>
+      <div><label htmlFor="c-status">Status</label>
+        <select id="c-status" value=${status} onChange=${(e) => setStatus(e.target.value)}>
+          <option value="">All</option>${COMPLAINT_STATUSES.map((s) => html`<option key=${s} value=${s}>${s.replace(/_/g, ' ')}</option>`)}</select></div>
+      <button className="ghost" onClick=${list.reload}>Refresh</button></div>
+    ${list.error && html`<div className="error">${list.error}</div>`}
+    <div className="card"><div className="scroll"><table>
+      <thead><tr><th>#</th><th>Order</th><th>Type</th><th>Raised by</th><th>Status</th><th>Order total</th><th>Refund</th><th>Created</th></tr></thead>
+      <tbody>
+        ${d && d.complaints.map((c) => html`<tr className="click" key=${c.id} onClick=${() => setSelected(c)}>
+          <td>${c.id}</td><td>#${c.order_id}</td><td>${c.type.replace(/_/g, ' ')}</td><td>${c.raised_by_name} (${c.raised_by_role})</td>
+          <td><${Badge} value=${c.status} /></td><td>${money(c.order_total)}</td>
+          <td>${Number(c.refund_amount) > 0 ? money(c.refund_amount) + (c.refund_paid ? ' (paid)' : ' (not paid)') : '-'}</td><td>${when(c.created_at)}</td></tr>`)}
+        ${d && d.complaints.length === 0 && html`<tr><td colSpan="8" className="muted">No complaints with this status.</td></tr>`}
+        ${list.loading && !d && html`<tr><td colSpan="8" className="muted">Loading...</td></tr>`}
+      </tbody></table></div></div>
+    ${selected && html`<${ComplaintPanel} key=${selected.id} complaint=${selected} call=${call} onClose=${() => setSelected(null)} onChanged=${list.reload} />`}
+  </div>`;
+}
+
+function Refunds({ call }) {
+  const list = useLoad(() => call('/payments/pending-refunds'), []);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const d = list.data;
+  async function pay(p) {
+    if (!confirm('Pay back ' + money(p.to_refund) + ' for order #' + p.order_id + ' through Razorpay?')) return;
+    setBusy(p.payment_id); setMsg(null);
+    try {
+      const r = await call('/payments/refund', { method: 'POST', body: JSON.stringify({ order_id: p.order_id, amount: Number(p.to_refund) }) });
+      setMsg({ type: 'ok', text: 'Refund of ' + money(p.to_refund) + ' sent for order #' + p.order_id + ' (refund id ' + r.refund_id + ').' });
+      list.reload();
+    } catch (err) { setMsg({ type: 'error', text: err.message }); } finally { setBusy(null); }
+  }
+  return html`<div>
+    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>Pending refunds</h2><button className="ghost" onClick=${list.reload}>Refresh</button></div>
+    <p className="muted">Paid orders that were cancelled but whose money has not been fully paid back, for example when Razorpay could not be reached.</p>
+    <${Message} m=${msg} />
+    ${list.error && html`<div className="error">${list.error}</div>`}
+    <div className="card"><div className="scroll"><table>
+      <thead><tr><th>Payment</th><th>Order</th><th>Paid</th><th>Already refunded</th><th>To refund</th><th>Razorpay payment</th><th></th></tr></thead>
+      <tbody>
+        ${d && d.pending.map((p) => html`<tr key=${p.payment_id}>
+          <td>${p.payment_id}</td><td>#${p.order_id}</td><td>${money(p.amount)}</td><td>${money(p.refunded_amount)}</td><td><b>${money(p.to_refund)}</b></td>
+          <td>${p.razorpay_payment_id}</td>
+          <td><button className="primary" disabled=${busy === p.payment_id} onClick=${() => pay(p)}>Refund ${money(p.to_refund)}</button></td></tr>`)}
+        ${d && d.pending.length === 0 && html`<tr><td colSpan="7" className="muted">No pending refunds. Every paid order that was cancelled has been paid back.</td></tr>`}
+        ${list.loading && !d && html`<tr><td colSpan="7" className="muted">Loading...</td></tr>`}
+      </tbody></table></div></div>
+  </div>`;
+}
+
+const FUELS = ['petrol', 'diesel'];
+
+function InventoryRow({ pump, fuel, item, call, onSaved }) {
+  const [price, setPrice] = useState(item ? String(Number(item.price_per_litre)) : '');
+  const [stock, setStock] = useState(item ? String(Number(item.stock_litres)) : '');
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    if (!(Number(price) > 0)) { setMsg({ type: 'error', text: 'Price must be above 0.' }); return; }
+    if (stock === '' || !(Number(stock) >= 0)) { setMsg({ type: 'error', text: 'Stock must be 0 or more.' }); return; }
+    setBusy(true); setMsg(null);
+    try {
+      await call('/pumps/' + pump.id + '/inventory', { method: 'PUT', body: JSON.stringify({ fuel_type: fuel, price_per_litre: Number(price), stock_litres: Number(stock) }) });
+      setMsg({ type: 'ok', text: 'Saved.' }); onSaved();
+    } catch (err) { setMsg({ type: 'error', text: err.message }); } finally { setBusy(false); }
+  }
+  return html`<tr><td>${fuel}</td>
+    <td><input aria-label=${fuel + ' price'} type="number" step="0.01" min="0" style=${{ width: 110 }} value=${price} onInput=${(e) => setPrice(e.target.value)} /></td>
+    <td><input aria-label=${fuel + ' stock'} type="number" step="0.1" min="0" style=${{ width: 110 }} value=${stock} onInput=${(e) => setStock(e.target.value)} /></td>
+    <td><button className="primary" disabled=${busy} onClick=${save}>${item ? 'Save' : 'Add'}</button></td>
+    <td>${msg && html`<span className=${msg.type === 'ok' ? 'ok' : 'bad'}>${msg.text}</span>`}</td></tr>`;
+}
+
+function PumpCard({ pump, call, reload }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const byFuel = {};
+  pump.inventory.forEach((i) => { byFuel[i.fuel_type] = i; });
+  async function toggle() {
+    setBusy(true); setErr('');
+    try { await call('/pumps/' + pump.id, { method: 'PATCH', body: JSON.stringify({ is_open: !pump.is_open }) }); reload(); }
+    catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }
+  return html`<div className="card" data-pump=${pump.id} style=${{ marginBottom: 16 }}>
+    <div className="row" style=${{ marginBottom: 4 }}><h2 style=${{ flex: 1, margin: 0 }}>${pump.name}</h2>
+      <span className=${'badge ' + (pump.is_open ? 'ok' : 'muted')}>${pump.is_open ? 'open' : 'closed'}</span>
+      <button className="ghost" disabled=${busy} onClick=${toggle}>${pump.is_open ? 'Close pump' : 'Open pump'}</button></div>
+    <p className="muted" style=${{ marginTop: 0 }}>${pump.address || 'No address'}${!pump.is_open && ' - customers cannot order from a closed pump'}</p>
+    ${err && html`<div className="error">${err}</div>`}
+    <div className="scroll"><table>
+      <thead><tr><th>Fuel</th><th>Price per litre (\u20B9)</th><th>Stock (litres)</th><th></th><th></th></tr></thead>
+      <tbody>${FUELS.map((f) => html`<${InventoryRow} key=${f} pump=${pump} fuel=${f} item=${byFuel[f]} call=${call} onSaved=${reload} />`)}</tbody>
+    </table></div></div>`;
+}
+
+function AddPump({ call, onAdded }) {
+  const [f, setF] = useState({ name: '', address: '', lat: '', lng: '' });
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const here = () => navigator.geolocation.getCurrentPosition(
+    (pos) => setF({ ...f, lat: pos.coords.latitude.toFixed(6), lng: pos.coords.longitude.toFixed(6) }),
+    () => setMsg({ type: 'error', text: 'Could not read your location.' }));
+  async function submit(e) {
+    e.preventDefault(); setMsg(null);
+    const lat = Number(f.lat), lng = Number(f.lng);
+    if (!f.name.trim()) { setMsg({ type: 'error', text: 'Enter the pump name.' }); return; }
+    if (f.lat === '' || f.lng === '' || !(lat >= -90 && lat <= 90) || !(lng >= -180 && lng <= 180)) { setMsg({ type: 'error', text: 'Enter a valid latitude and longitude.' }); return; }
+    setBusy(true);
+    try {
+      await call('/pumps', { method: 'POST', body: JSON.stringify({ name: f.name.trim(), address: f.address.trim(), lat, lng }) });
+      setMsg({ type: 'ok', text: 'Pump added. Set its prices and stock below.' });
+      setF({ name: '', address: '', lat: '', lng: '' }); onAdded();
+    } catch (err) { setMsg({ type: 'error', text: err.message }); } finally { setBusy(false); }
+  }
+  return html`<form className="card form" style=${{ marginBottom: 16 }} onSubmit=${submit}>
+    <h2>Add a pump</h2><${Message} m=${msg} />
+    <div className="row">
+      <div><label htmlFor="p-name">Name</label><input id="p-name" value=${f.name} onInput=${set('name')} /></div>
+      <div><label htmlFor="p-address">Address</label><input id="p-address" value=${f.address} onInput=${set('address')} /></div>
+      <div><label htmlFor="p-lat">Latitude</label><input id="p-lat" value=${f.lat} onInput=${set('lat')} /></div>
+      <div><label htmlFor="p-lng">Longitude</label><input id="p-lng" value=${f.lng} onInput=${set('lng')} /></div>
+    </div>
+    <button className="primary" type="submit" disabled=${busy}>Add pump</button>
+    ${navigator.geolocation && html` <button className="ghost" type="button" onClick=${here}>Use my location</button>`}
+  </form>`;
+}
+
+function MyPumps({ call }) {
+  const list = useLoad(() => call('/pumps/mine'), []);
+  const d = list.data;
+  return html`<div>
+    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>My pumps</h2><button className="ghost" onClick=${list.reload}>Refresh</button></div>
+    ${list.error && html`<div className="error">${list.error}</div>`}
+    <${AddPump} call=${call} onAdded=${list.reload} />
+    ${list.loading && !d && html`<p className="muted">Loading...</p>`}
+    ${d && d.pumps.length === 0 && html`<p className="muted">You have no pumps yet. Add one above.</p>`}
+    ${d && d.pumps.map((p) => html`<${PumpCard} key=${p.id} pump=${p} call=${call} reload=${list.reload} />`)}
+  </div>`;
+}
+
+function OwnerOrders({ call }) {
+  const list = useLoad(() => call('/pumps/mine/orders?limit=100'), []);
+  const d = list.data;
+  return html`<div>
+    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>Orders at my pumps</h2><button className="ghost" onClick=${list.reload}>Refresh</button></div>
+    ${list.error && html`<div className="error">${list.error}</div>`}
+    <div className="card"><div className="scroll"><table>
+      <thead><tr><th>#</th><th>Pump</th><th>Fuel</th><th>Litres</th><th>Total</th><th>Status</th><th>Created</th></tr></thead>
+      <tbody>
+        ${d && d.orders.map((o) => html`<tr key=${o.id}><td>${o.id}</td><td>${o.pump_name}</td><td>${o.fuel_type}</td><td>${o.litres}</td>
+          <td>${money(o.total)}</td><td><${Badge} value=${o.status} /></td><td>${when(o.created_at)}</td></tr>`)}
+        ${d && d.orders.length === 0 && html`<tr><td colSpan="7" className="muted">No orders at your pumps yet.</td></tr>`}
+        ${list.loading && !d && html`<tr><td colSpan="7" className="muted">Loading...</td></tr>`}
+      </tbody></table></div></div>
+  </div>`;
+}
+
+const ADMIN_TABS = [{ id: 'overview', label: 'Overview' }, { id: 'orders', label: 'Orders' },
+  { id: 'complaints', label: 'Complaints' }, { id: 'refunds', label: 'Refunds' }];
+const OWNER_TABS = [{ id: 'pumps', label: 'My pumps' }, { id: 'orders', label: 'Orders' }];
+
+function App() {
+  const [token, setToken] = useState(sessionStorage.getItem('fd_token'));
+  const [role, setRole] = useState(sessionStorage.getItem('fd_role') || 'admin');
+  const [tab, setTab] = useState(sessionStorage.getItem('fd_role') === 'pump_owner' ? 'pumps' : 'overview');
+  const logout = () => { sessionStorage.removeItem('fd_token'); sessionStorage.removeItem('fd_role'); setToken(null); };
+  const login = (t, user) => {
+    sessionStorage.setItem('fd_token', t); sessionStorage.setItem('fd_role', user.role);
+    setToken(t); setRole(user.role); setTab(user.role === 'pump_owner' ? 'pumps' : 'overview');
+  };
+  // every call sends the token; an expired or rejected token signs the user out
+  const call = (path, opts) => api(path, token, opts).catch((e) => { if (e.status === 401) logout(); throw e; });
+  if (!token) return html`<${Login} onLogin=${login} />`;
+  const owner = role === 'pump_owner';
+  let view;
+  if (owner) view = tab === 'orders' ? html`<${OwnerOrders} call=${call} />` : html`<${MyPumps} call=${call} />`;
+  else if (tab === 'overview') view = html`<${Overview} call=${call} go=${setTab} />`;
+  else if (tab === 'orders') view = html`<${Orders} call=${call} />`;
+  else if (tab === 'complaints') view = html`<${Complaints} call=${call} />`;
+  else view = html`<${Refunds} call=${call} />`;
+  return html`<div>
+    <header><h1>${owner ? 'Fuel Delivery Pump Owner' : 'Fuel Delivery Admin'}</h1>
+      <nav>${(owner ? OWNER_TABS : ADMIN_TABS).map((t) => html`<button key=${t.id} className=${tab === t.id ? 'active' : ''} onClick=${() => setTab(t.id)}>${t.label}</button>`)}</nav>
+      <button className="ghost" style=${{ color: '#fff', borderColor: 'rgba(255,255,255,.5)' }} onClick=${logout}>Log out</button></header>
+    <main>${view}</main>
+  </div>`;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`);
+</script>
+</body>
+</html>
