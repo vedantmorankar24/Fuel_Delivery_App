@@ -87,7 +87,7 @@ router.get('/orders/:id', async (req, res, next) => {
     const [customer, driver, pump, payments, complaints, rating, tracking] = await Promise.all([
       user(order.customer_id),
       user(order.driver_id),
-      query('SELECT id, name, address, owner_id, is_open FROM pumps WHERE id = $1', [order.pump_id]).then((r) => r.rows[0] || null),
+      query('SELECT id, name, address, owner_id, is_open, ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng FROM pumps WHERE id = $1', [order.pump_id]).then((r) => r.rows[0] || null),
       query(`SELECT id, amount, status, razorpay_order_id, razorpay_payment_id, refunded_amount, razorpay_refund_id, created_at, updated_at
                FROM payments WHERE order_id = $1 ORDER BY id`, [id]).then((r) => r.rows),
       query(`SELECT c.id, c.type, c.description, c.status, c.resolution, c.refund_amount, c.refund_paid, c.created_at, c.resolved_at,
@@ -201,6 +201,35 @@ router.get('/pumps', async (req, res, next) => {
         GROUP BY p.id, u.name ORDER BY p.id`
     );
     res.json({ count: r.rowCount, pumps: r.rows });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// ---------- GET /api/admin/feedback?rating=&limit=&offset= ----------
+// Customer feedback (the ratings and comments), newest first, with an overall summary.
+router.get('/feedback', async (req, res, next) => {
+  try {
+    const rating = req.query.rating === undefined ? null : Number(req.query.rating);
+    if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
+      return res.status(400).json({ error: 'rating must be a whole number from 1 to 5' });
+    }
+    const pg = paging(req, res);
+    if (!pg) return;
+    const sum = await query(`SELECT COUNT(*)::int AS count, ROUND(AVG(r.rating)::numeric, 2) AS average,
+              COUNT(*) FILTER (WHERE r.rating = 1)::int AS r1, COUNT(*) FILTER (WHERE r.rating = 2)::int AS r2, COUNT(*) FILTER (WHERE r.rating = 3)::int AS r3,
+              COUNT(*) FILTER (WHERE r.rating = 4)::int AS r4, COUNT(*) FILTER (WHERE r.rating = 5)::int AS r5 FROM ratings r`);
+    const row = sum.rows[0];
+    const summary = { count: row.count, average: row.count ? Number(row.average) : null, distribution: { 1: row.r1, 2: row.r2, 3: row.r3, 4: row.r4, 5: row.r5 } };
+    const total = await query('SELECT COUNT(*)::int AS n FROM ratings WHERE ($1::int IS NULL OR rating = $1)', [rating]);
+    const r = await query(
+      `SELECT r.id, r.order_id, r.rating, r.comment, r.created_at, c.name AS customer_name, d.name AS driver_name, p.name AS pump_name
+         FROM ratings r JOIN orders o ON o.id = r.order_id JOIN users c ON c.id = o.customer_id
+         LEFT JOIN users d ON d.id = o.driver_id JOIN pumps p ON p.id = o.pump_id
+        WHERE ($1::int IS NULL OR r.rating = $1) ORDER BY r.id DESC LIMIT $2 OFFSET $3`,
+      [rating, pg.limit, pg.offset]
+    );
+    res.json({ total: total.rows[0].n, limit: pg.limit, offset: pg.offset, summary, feedback: r.rows });
   } catch (e) {
     next(e);
   }

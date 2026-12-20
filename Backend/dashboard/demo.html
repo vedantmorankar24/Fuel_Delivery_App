@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Demo Console - Emergency Fuel Delivery</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" media="print" onload="this.media='all'">
+<style>
+  :root { --bg:#f4f6fb; --card:#fff; --text:#1a1f2b; --muted:#5b6678; --line:#dde3ee; --brand:#1F3864; --ok:#1f7a3d; --warn:#9a5b00; --bad:#b42318; --info:#1d5fa8; --soft:#eef2f9; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f141c; --card:#171e29; --text:#e8edf5; --muted:#9aa7bb; --line:#2a3445; --brand:#2c4f94; --ok:#59c47f; --warn:#f0b254; --bad:#ff8a80; --info:#7db4ff; --soft:#1e2735; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { background:var(--brand); color:#fff; padding:10px 16px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  header h1 { font-size:17px; margin:0; margin-right:10px; }
+  header input { padding:6px; border-radius:5px; border:0; width:190px; }
+  header input[type=password] { width:120px; }
+  header a { color:#fff; }
+  .chips span { display:inline-block; padding:2px 9px; margin-right:5px; border-radius:11px; font-size:12px; background:rgba(255,255,255,.18); }
+  .chips span.on { background:#2e8b57; }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(330px,1fr)); gap:12px; padding:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .wide { grid-column:1 / -1; }
+  h2 { font-size:15px; margin:0 0 8px; color:var(--brand); }
+  @media (prefers-color-scheme: dark) { h2 { color:#9db8f5; } }
+  label { display:block; font-size:12px; color:var(--muted); margin:6px 0 2px; }
+  input, select { padding:6px; border:1px solid var(--line); border-radius:5px; background:var(--card); color:var(--text); }
+  .row { display:flex; gap:6px; flex-wrap:wrap; align-items:flex-end; }
+  .row > div { flex:1; min-width:80px; } .row input, .row select { width:100%; }
+  button { margin:6px 6px 0 0; padding:7px 11px; background:var(--brand); color:#fff; border:0; border-radius:5px; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  button.warn { background:#9a5b00; } button:disabled { opacity:.45; cursor:not-allowed; }
+  .box { background:var(--soft); border-radius:6px; padding:8px; margin-top:8px; min-height:34px; }
+  .big { font-size:26px; font-weight:bold; letter-spacing:4px; }
+  .badge { display:inline-block; padding:1px 9px; border-radius:11px; border:1px solid currentColor; font-size:12px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warnc { color:var(--warn); } .info { color:var(--info); } .muted { color:var(--muted); }
+  #map { height:300px; border-radius:6px; border:1px solid var(--line); }
+  #timeline { height:170px; overflow:auto; font-size:12px; font-family:Consolas,monospace; white-space:pre-wrap; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; }
+  .stat { background:var(--soft); border-radius:6px; padding:8px; } .stat b { display:block; font-size:18px; }
+  ul { margin:6px 0 0; padding-left:18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Live Demo Console</h1>
+  <input id="api" aria-label="API address">
+  <input id="pw" type="password" value="password123" aria-label="Demo password">
+  <button id="signin">Sign in demo accounts</button>
+  <span class="chips" id="chips"></span>
+  <a href="index.html" target="_blank" rel="noopener">Open the full dashboard</a>
+</header>
+<main>
+  <section class="card" id="customer">
+    <h2>1. Customer</h2>
+    <div class="row">
+      <div><label for="lat">Latitude</label><input id="lat" value="12.9716"></div>
+      <div><label for="lng">Longitude</label><input id="lng" value="77.5946"></div>
+      <div><label for="fuel">Fuel</label><select id="fuel"><option>petrol</option><option>diesel</option></select></div>
+      <div><label for="litres">Litres (max 5)</label><input id="litres" value="3"></div>
+    </div>
+    <button id="find" disabled>Find pumps</button><button id="place" disabled>Place order</button>
+    <button id="pay" class="ghost" disabled>Pay (Razorpay test)</button><button id="resend" class="ghost" disabled>New OTP</button>
+    <button id="cancel" class="ghost" disabled>Cancel order</button><button id="complain" class="ghost" disabled>Raise complaint</button>
+    <button id="rate" class="ghost" disabled>Rate 5 stars</button><button id="offlineAll" class="warn" disabled>Make both drivers offline</button>
+    <ul id="pumps"></ul>
+    <div class="box" id="order">No order yet.</div>
+    <div class="box" id="resC"></div>
+  </section>
+
+  <section class="card" id="driver">
+    <h2>2. Driver</h2>
+    <label for="actor">Acting driver</label>
+    <select id="actor"><option value="driver1">Driver 1</option><option value="driver2">Driver 2</option></select>
+    <button id="online" disabled>Go online</button><button id="offline" class="ghost" disabled>Go offline</button>
+    <div class="box" id="job">No job.</div>
+    <button id="start" disabled>Start trip</button><button id="drive" disabled>Drive to the customer (demo)</button>
+    <div class="row"><div><label for="otp">OTP from the customer</label><input id="otp" maxlength="4"></div></div>
+    <button id="fillOtp" class="ghost" disabled>Customer tells the OTP</button><button id="deliver" disabled>Deliver</button>
+    <button id="wrong" class="warn" disabled>Test: wrong OTP</button><button id="far" class="warn" disabled>Test: too far away</button>
+    <div class="box" id="resD"></div>
+  </section>
+
+  <section class="card" id="live">
+    <h2>3. Live map and messages</h2>
+    <div id="map"></div>
+    <div class="box muted" id="mapNote">The map needs an internet connection. Positions:</div>
+    <pre class="box" id="positions" style="margin:6px 0 0">-</pre>
+    <div class="box" id="timeline">Messages appear here.</div>
+  </section>
+
+  <section class="card wide" id="admin">
+    <h2>4. Admin and pump owner</h2>
+    <div class="stats" id="stats"><div class="stat muted">Sign in to see the numbers.</div></div>
+    <button id="resolve" disabled>Admin: resolve the latest complaint (refund Rs 100)</button>
+    <button id="payRefund" disabled>Admin: pay that refund</button>
+    <button id="closePump" class="ghost" disabled>Owner: close City Fuel Station</button><button id="openPump" class="ghost" disabled>Owner: open it</button>
+    <button id="price110" class="ghost" disabled>Owner: petrol price Rs 110</button><button id="price105" class="ghost" disabled>Owner: petrol price Rs 105</button>
+    <div class="box" id="resA"></div>
+  </section>
+</main>
+
+<script async src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script async src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const FAST = params.get('fast') === '1';                    // used by the automated test: quicker driving
+$('api').value = params.get('api') || location.origin;
+const base = () => $('api').value.trim().replace(/\/$/, '');
+const ACCOUNTS = { customer: 'customer@demo.com', driver1: 'driver1@demo.com', driver2: 'driver2@demo.com', owner: 'owner@demo.com', admin: 'admin@demo.com' };
+const START = { driver1: { lat: 12.972, lng: 77.595 }, driver2: { lat: 12.98, lng: 77.61 } };
+const S = { tokens: {}, sockets: {}, order: null, job: null, drive: null, trail: [], pos: {}, signedIn: false, map: null, markers: {}, line: null };
+const money = (v) => '\u20B9' + Number(v || 0).toFixed(2);
+const actor = () => $('actor').value;
+
+async function api(who, method, path, body) {
+  const r = await fetch(base() + '/api' + path, { method, headers: { 'Content-Type': 'application/json', ...(S.tokens[who] ? { Authorization: 'Bearer ' + S.tokens[who] } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, data };
+}
+function say(boxId, res, okText) {
+  const box = $(boxId);
+  box.textContent = '';
+  const s = document.createElement('b');
+  s.className = res.ok ? 'ok' : 'bad';
+  s.textContent = res.ok ? 'OK ' + res.status + '  ' : 'Refused ' + res.status + '  ';
+  box.append(s, document.createTextNode(res.ok ? okText : (res.data.error || 'Request failed') + (res.data.attempts_left !== undefined ? ' (' + res.data.attempts_left + ' tries left)' : '')));
+}
+function tl(who, text) {
+  const t = $('timeline');
+  if (t.textContent === 'Messages appear here.') t.textContent = '';
+  t.textContent = new Date().toLocaleTimeString() + '  [' + who + ']  ' + text + '\n' + t.textContent;
+}
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { tl('error', e.message); } };
+
+// ---------- map ----------
+function initMap() {
+  if (!window.L) return;
+  $('mapNote').textContent = 'Blue: pumps. Red: customer. Green: driver.';
+  S.map = L.map('map').setView([12.9716, 77.5946], 14);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(S.map);
+  S.line = L.polyline([], { color: '#2e8b57', weight: 3 }).addTo(S.map);
+}
+const COLORS = { pump: '#1d5fa8', customer: '#b42318', driver: '#2e8b57' };
+function mark(name, kind, lat, lng, label) {
+  S.pos[name] = label + ': ' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5);
+  $('positions').textContent = Object.values(S.pos).join('\n') || '-';
+  if (!S.map) return;
+  if (S.markers[name]) S.markers[name].setLatLng([lat, lng]);
+  else S.markers[name] = L.circleMarker([lat, lng], { radius: kind === 'driver' ? 9 : 7, color: COLORS[kind], fillColor: COLORS[kind], fillOpacity: 0.85 }).bindTooltip(label).addTo(S.map);
+  if (kind === 'driver') { S.line.addLatLng([lat, lng]); }
+}
+function fitMap() { if (S.map && Object.keys(S.markers).length) S.map.fitBounds(L.featureGroup(Object.values(S.markers)).getBounds().pad(0.3)); }
+function onDriverMoved(lat, lng) { mark('driver', 'driver', lat, lng, 'Driver'); }
+
+// ---------- sockets ----------
+function loadSocketLibrary() {
+  return new Promise((resolve, reject) => {
+    if (window.io) return resolve();
+    const s = document.createElement('script');
+    s.src = base() + '/socket.io/socket.io.js';
+    s.onload = resolve; s.onerror = () => reject(new Error('Could not load the live channel from ' + base()));
+    document.head.appendChild(s);
+  });
+}
+async function connectSockets() {
+  await loadSocketLibrary();
+  Object.values(S.sockets).forEach((s) => s.close());
+  ['customer', 'driver1', 'driver2'].forEach((who) => {
+    const s = io(base(), { auth: { token: S.tokens[who] } });
+    S.sockets[who] = s;
+    s.on('connect_error', (e) => tl(who, 'live channel refused: ' + e.message));
+    if (who === 'customer') {
+      s.on('order:status', (e) => { tl('customer', 'order:status  ' + e.status); refreshOrder(); });
+      s.on('driver:location', (e) => { tl('customer', 'driver:location  ' + e.lat.toFixed(5) + ', ' + e.lng.toFixed(5)); onDriverMoved(e.lat, e.lng); });
+    } else {
+      s.on('job:assigned', (e) => { tl(who, 'job:assigned  order ' + e.order_id); if (actor() === who) loadJob(); });
+      s.on('order:status', (e) => { tl(who, 'order:status  ' + e.status); if (actor() === who) loadJob(); });
+    }
+  });
+}
+
+// ---------- sign in ----------
+$('signin').onclick = guard(async () => {
+  $('chips').textContent = '';
+  for (const [who, email] of Object.entries(ACCOUNTS)) {
+    const r = await (await fetch(base() + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: $('pw').value }) })).json();
+    const chip = document.createElement('span');
+    chip.textContent = who;
+    if (r.token) { S.tokens[who] = r.token; chip.className = 'on'; } else tl(who, 'sign-in failed: ' + (r.error || 'unknown'));
+    $('chips').appendChild(chip);
+  }
+  if (!S.tokens.customer) return;
+  await connectSockets();
+  document.querySelectorAll('button:disabled').forEach((b) => { b.disabled = false; });
+  S.signedIn = true;
+  tl('system', 'signed in. Use the buttons from left to right.');
+  initMapOnce();
+  refreshStats();
+});
+let mapReady = false;
+function initMapOnce() { if (!mapReady) { mapReady = true; initMap(); } }
+
+// ---------- 1. customer ----------
+const here = () => ({ lat: Number($('lat').value), lng: Number($('lng').value) });
+$('find').onclick = guard(async () => {
+  const p = here();
+  const r = await api('customer', 'GET', `/pumps/nearby?lat=${p.lat}&lng=${p.lng}&fuel_type=${$('fuel').value}&litres=${$('litres').value}`);
+  const ul = $('pumps'); ul.textContent = '';
+  if (!r.ok) return say('resC', r, '');
+  mark('customer', 'customer', p.lat, p.lng, 'Customer');
+  r.data.pumps.forEach((x) => {
+    const li = document.createElement('li');
+    li.textContent = `${x.name}: ${x.distance_km} km, ${money(x.price_per_litre)} a litre, ${x.stock_litres} litres in stock`;
+    ul.appendChild(li);
+    mark('pump' + x.id, 'pump', x.lat, x.lng, x.name);
+  });
+  if (r.data.pumps.length === 0) ul.textContent = 'No pump with enough stock within 15 km.';
+  fitMap();
+  say('resC', r, r.data.count + ' pump(s) found, nearest first');
+});
+$('place').onclick = guard(async () => {
+  const p = here();
+  const r = await api('customer', 'POST', '/orders', { fuel_type: $('fuel').value, litres: Number($('litres').value), lat: p.lat, lng: p.lng });
+  say('resC', r, r.ok ? (r.data.driver_assigned ? 'Order placed and a driver was assigned' : 'Order placed. No driver is free, it waits for one') : '');
+  if (!r.ok) return;
+  S.order = { id: r.data.order.id };
+  S.sockets.customer.emit('track:order', { order_id: S.order.id }, () => {});
+  mark('customer', 'customer', p.lat, p.lng, 'Customer');
+  tl('customer', 'order ' + S.order.id + ' placed' + (r.data.assignment ? ' (driver score ' + r.data.assignment.score + ')' : ''));
+  await refreshOrder();
+});
+async function refreshOrder() {
+  if (!S.order) return;
+  const r = await api('customer', 'GET', '/orders/' + S.order.id);
+  if (!r.ok) return;
+  const o = r.data.order;
+  S.order = o;
+  const box = $('order'); box.textContent = '';
+  const line1 = document.createElement('div');
+  const badge = document.createElement('span'); badge.className = 'badge info'; badge.textContent = o.status.replace(/_/g, ' ');
+  line1.append(document.createTextNode('Order #' + o.id + '  '), badge, document.createTextNode('   Total ' + money(o.total) + (o.driver_id ? '   Driver #' + o.driver_id : '   waiting for a driver')));
+  const otp = document.createElement('div'); otp.className = 'big'; otp.textContent = ['driver_assigned', 'on_the_way'].includes(o.status) ? o.otp_code : '';
+  const hint = document.createElement('div'); hint.className = 'muted'; hint.textContent = otp.textContent ? 'Delivery OTP: the customer tells it to the driver.' : '';
+  box.append(line1, otp, hint);
+}
+$('pay').onclick = guard(async () => {
+  if (!S.order) return say('resC', { ok: false, status: 0, data: { error: 'Place an order first' } });
+  const c = await api('customer', 'POST', '/payments/create', { order_id: S.order.id });
+  if (!c.ok) return say('resC', c, '');
+  if (!window.Razorpay) return say('resC', { ok: false, status: 0, data: { error: 'Razorpay Checkout could not load (internet needed). Use /tools/razorpay-test.html' } });
+  const rzp = new Razorpay({ key: c.data.key_id, amount: c.data.amount, currency: c.data.currency, name: 'Emergency Fuel Delivery', order_id: c.data.razorpay_order_id,
+    handler: async (resp) => { const v = await api('customer', 'POST', '/payments/verify', resp); say('resC', v, 'Payment verified: the order is paid'); tl('customer', 'payment ' + (v.ok ? 'paid' : 'failed')); } });
+  rzp.open();
+});
+$('resend').onclick = guard(async () => { if (!S.order) return; const r = await api('customer', 'POST', `/orders/${S.order.id}/resend-otp`); say('resC', r, 'New OTP issued'); refreshOrder(); });
+$('cancel').onclick = guard(async () => {
+  if (!S.order) return;
+  const r = await api('customer', 'POST', `/orders/${S.order.id}/cancel`);
+  say('resC', r, r.ok ? 'Cancelled' + (r.data.refund ? '. Refund: ' + r.data.refund.status + ' ' + money(r.data.refund.amount) : '') : '');
+  refreshOrder();
+});
+$('complain').onclick = guard(async () => {
+  if (!S.order) return;
+  const r = await api('customer', 'POST', '/complaints', { order_id: S.order.id, type: 'wrong_quantity', description: 'Driver gave less than the ordered litres' });
+  say('resC', r, 'Complaint raised. The order is now ' + (r.data.order_status || ''));
+  tl('customer', 'complaint raised');
+});
+$('rate').onclick = guard(async () => { if (!S.order) return; const r = await api('customer', 'POST', '/ratings', { order_id: S.order.id, rating: 5, comment: 'Quick and polite driver' }); say('resC', r, 'Thank you for rating'); });
+$('offlineAll').onclick = guard(async () => {
+  for (const d of ['driver1', 'driver2']) await api(d, 'PUT', '/drivers/availability', { is_available: false });
+  say('resC', { ok: true, status: 200, data: {} }, 'Both drivers are offline. A new order will wait for a driver.');
+  tl('system', 'both drivers offline');
+});
+
+// ---------- 2. driver ----------
+$('online').onclick = guard(async () => {
+  const who = actor();
+  const a = await api(who, 'PUT', '/drivers/availability', { is_available: true });
+  if (!a.ok) return say('resD', a, '');
+  await api(who, 'PUT', '/drivers/location', START[who]);
+  onDriverMoved(START[who].lat, START[who].lng);
+  say('resD', a, who + ' is online and sent a position');
+  tl(who, 'online');
+  loadJob();
+});
+$('offline').onclick = guard(async () => { const r = await api(actor(), 'PUT', '/drivers/availability', { is_available: false }); say('resD', r, actor() + ' is offline'); });
+async function loadJob() {
+  const who = actor();
+  const my = await api(who, 'GET', '/orders/my');
+  const active = my.ok && my.data.orders.find((o) => ['driver_assigned', 'on_the_way'].includes(o.status));
+  const box = $('job');
+  if (!active) { S.job = null; box.textContent = 'No job.'; return; }
+  const full = await api(who, 'GET', '/orders/' + active.id);
+  S.job = full.data.order;
+  box.textContent = `Order #${S.job.id} (${S.job.status.replace(/_/g, ' ')}): ${S.job.litres} litres of ${S.job.fuel_type}, deliver to ${S.job.lat.toFixed(5)}, ${S.job.lng.toFixed(5)}`;
+}
+$('actor').onchange = () => { S.job = null; loadJob(); };
+$('start').onclick = guard(async () => { if (!S.job) return say('resD', { ok: false, status: 0, data: { error: 'No job' } }); const r = await api(actor(), 'PATCH', `/orders/${S.job.id}/start`); say('resD', r, 'Trip started'); loadJob(); });
+$('drive').onclick = guard(async () => {
+  if (!S.job) return say('resD', { ok: false, status: 0, data: { error: 'No job' } });
+  clearInterval(S.drive);
+  const job = S.job, who = actor(), steps = FAST ? 3 : 12, every = FAST ? 80 : 1500;
+  const from = { lat: job.lat + 0.012, lng: job.lng + 0.012 };
+  let i = 0;
+  tl(who, 'driving to the customer (demo path)');
+  S.drive = setInterval(async () => {
+    i++;
+    const k = i / steps, lat = from.lat + (job.lat - from.lat) * k, lng = from.lng + (job.lng - from.lng) * k;
+    await api(who, 'PUT', '/drivers/location', { lat, lng });
+    onDriverMoved(lat, lng);
+    if (i >= steps) { clearInterval(S.drive); tl(who, 'arrived at the customer'); say('resD', { ok: true, status: 200, data: {} }, 'Arrived. Ask the customer for the OTP.'); }
+  }, every);
+});
+$('fillOtp').onclick = () => { if (S.order && S.order.otp_code) $('otp').value = S.order.otp_code; };
+async function deliver(kind) {
+  if (!S.job) return say('resD', { ok: false, status: 0, data: { error: 'No job' } });
+  // "too far" test: use the customer's real OTP, so the refusal is about the position and not about a missing OTP
+  const known = $('otp').value.trim() || (S.order && S.order.otp_code) || '';
+  const otp = kind === 'wrong' ? (known === '0000' ? '1111' : '0000') : kind === 'far' ? known : $('otp').value.trim();
+  if (kind === 'ok' && !otp) return say('resD', { ok: false, status: 0, data: { error: 'Type the OTP, or press "Customer tells the OTP" first.' } });
+  const at = kind === 'far' ? { lat: S.job.lat + 0.03, lng: S.job.lng + 0.03 } : { lat: S.job.lat, lng: S.job.lng };
+  const r = await api(actor(), 'POST', `/orders/${S.job.id}/deliver`, { otp, ...at });
+  say('resD', r, 'Delivered. The driver is available again.');
+  tl(actor(), 'deliver (' + kind + '): ' + (r.ok ? 'delivered' : r.data.error));
+  loadJob(); refreshOrder();
+}
+$('deliver').onclick = guard(() => deliver('ok'));
+$('wrong').onclick = guard(() => deliver('wrong'));
+$('far').onclick = guard(() => deliver('far'));
+
+// ---------- 4. admin and owner ----------
+async function refreshStats() {
+  if (!S.tokens.admin) return;
+  const r = await api('admin', 'GET', '/admin/stats');
+  if (!r.ok) return;
+  const s = r.data, box = $('stats'); box.textContent = '';
+  [['Orders', s.orders.total], ['Today', s.today.orders], ['Payments received', money(s.payments.received)], ['Refunded', money(s.payments.refunded)],
+   ['Pending refunds', s.pending_refunds.count], ['Open complaints', s.complaints.open], ['Average rating', s.ratings.average === null ? '-' : s.ratings.average],
+   ['Drivers online', s.drivers.available + ' / ' + s.drivers.total]].forEach(([k, v]) => {
+    const d = document.createElement('div'); d.className = 'stat';
+    const b = document.createElement('b'); b.textContent = v;
+    d.append(b, document.createTextNode(k)); box.appendChild(d);
+  });
+}
+let lastComplaint = null;
+$('resolve').onclick = guard(async () => {
+  const list = await api('admin', 'GET', '/complaints?status=open');
+  const c = list.ok && list.data.complaints[0];
+  if (!c) return say('resA', { ok: false, status: 0, data: { error: 'No open complaint. Raise one as the customer first.' } });
+  const r = await api('admin', 'PATCH', '/complaints/' + c.id, { status: 'resolved', resolution: 'Short delivery confirmed', refund_amount: 100 });
+  lastComplaint = c.id;
+  say('resA', r, 'Complaint #' + c.id + ' resolved with a refund of ' + money(100) + '. Now pay it.');
+  tl('admin', 'complaint ' + c.id + ' resolved'); refreshStats();
+});
+$('payRefund').onclick = guard(async () => {
+  if (!lastComplaint) return say('resA', { ok: false, status: 0, data: { error: 'Resolve a complaint first' } });
+  const r = await api('admin', 'POST', '/payments/refund', { complaint_id: lastComplaint });
+  say('resA', r, r.ok ? 'Refund sent through Razorpay (refund id ' + r.data.refund_id + ')' : '');
+  tl('admin', 'refund ' + (r.ok ? 'paid' : 'refused')); refreshStats();
+});
+$('closePump').onclick = guard(async () => { const r = await api('owner', 'PATCH', '/pumps/1', { is_open: false }); say('resA', r, 'City Fuel Station is closed. Customers no longer see it.'); });
+$('openPump').onclick = guard(async () => { const r = await api('owner', 'PATCH', '/pumps/1', { is_open: true }); say('resA', r, 'City Fuel Station is open again.'); });
+async function setPrice(price) {
+  const mine = await api('owner', 'GET', '/pumps/mine');
+  const inv = mine.data.pumps.find((p) => p.id === 1).inventory.find((i) => i.fuel_type === 'petrol');
+  const r = await api('owner', 'PUT', '/pumps/1/inventory', { fuel_type: 'petrol', price_per_litre: price, stock_litres: Number(inv.stock_litres) });
+  say('resA', r, 'Petrol is now ' + money(price) + ' a litre. Press "Find pumps" to see it.');
+}
+$('price110').onclick = guard(() => setPrice(110));
+$('price105').onclick = guard(() => setPrice(105));
+
+// keep the screen fresh even if a live message is missed
+setInterval(() => { if (!S.signedIn) return; refreshOrder().catch(() => {}); loadJob().catch(() => {}); }, 3000);
+setInterval(() => { if (S.signedIn) refreshStats().catch(() => {}); }, 4000);
+</script>
+</body>
+</html>

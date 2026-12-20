@@ -132,6 +132,12 @@ router.get('/:id', auth, async (req, res, next) => {
       return res.status(403).json({ error: 'Not your order' });
     }
     if (!isCustomer) delete o.otp_code;
+    // pickup pump (for the driver) and driver contact (for the customer)
+    const extra = await query(
+      `SELECT p.name AS pump_name, p.address AS pump_address, ST_Y(p.location::geometry) AS pump_lat, ST_X(p.location::geometry) AS pump_lng,
+              u.name AS driver_name, u.phone AS driver_phone
+         FROM pumps p LEFT JOIN users u ON u.id = $2::int WHERE p.id = $1`, [o.pump_id, o.driver_id]);
+    Object.assign(o, extra.rows[0]);
     res.json({ order: o });
   } catch (e) {
     next(e);

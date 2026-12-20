@@ -1,94 +1,155 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fuel Delivery - Dashboard</title>
+<title>Fuel Relay - Dashboard</title>
+<script>
+(function () {
+  var t = 'light';
+  try { t = localStorage.getItem('fr_theme') || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (e) { /* no storage */ }
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" media="print" onload="this.media='all'">
 <style>
-  :root { --bg:#f4f6fb; --card:#ffffff; --text:#1a1f2b; --muted:#5b6678; --line:#dde3ee; --brand:#1F3864; --brand-text:#ffffff;
-          --ok:#1f7a3d; --warn:#9a5b00; --bad:#b42318; --info:#1d5fa8; --soft:#eef2f9; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#0f141c; --card:#171e29; --text:#e8edf5; --muted:#9aa7bb; --line:#2a3445; --brand:#2c4f94; --brand-text:#ffffff;
-            --ok:#59c47f; --warn:#f0b254; --bad:#ff8a80; --info:#7db4ff; --soft:#1e2735; }
-  }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: Arial, Helvetica, sans-serif; background:var(--bg); color:var(--text); }
-  header { background:var(--brand); color:var(--brand-text); padding:12px 20px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
-  header h1 { font-size:18px; margin:0; flex:1; }
-  nav button { background:transparent; color:var(--brand-text); border:0; padding:8px 14px; cursor:pointer; font-size:14px; border-bottom:3px solid transparent; }
-  nav button.active { border-bottom-color:var(--brand-text); font-weight:bold; }
-  main { max-width:1200px; margin:0 auto; padding:20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:16px; }
-  .stat .label { color:var(--muted); font-size:13px; }
-  .stat .value { font-size:24px; font-weight:bold; margin:4px 0; }
-  .stat .sub { color:var(--muted); font-size:12px; }
-  h2 { font-size:16px; margin:0 0 12px; }
-  button.primary, button.ghost { padding:8px 14px; border-radius:6px; cursor:pointer; font-size:14px; border:1px solid var(--brand); }
-  button.primary { background:var(--brand); color:var(--brand-text); }
-  button.ghost { background:transparent; color:var(--text); border-color:var(--line); }
-  button:disabled { opacity:.5; cursor:not-allowed; }
-  input, select { padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); font-size:14px; }
+  :root { color-scheme: light; --bg:#f2f7f7; --card:#ffffff; --text:#10262d; --muted:#5b707a; --line:#e0e9eb; --brand:#0d9488; --brand-strong:#0a7a70; --on-brand:#ffffff;
+          --brand-soft:#d8f3ef; --soft:#eef5f6; --header:#ffffff; --shadow:0 1px 3px rgba(16,38,45,.08), 0 4px 14px rgba(16,38,45,.05);
+          --ok:#157a46; --ok-bg:#d9f5e5; --warn:#8a5300; --warn-bg:#fdecc4; --bad:#b42318; --bad-bg:#fde3e1; --info:#1d5fa8; --info-bg:#e1edfb; --grey:#58707a; --grey-bg:#e8eef0; }
+  [data-theme="dark"] { color-scheme: dark; --bg:#0b1418; --card:#14222a; --text:#e5f0f2; --muted:#8ea5af; --line:#233843; --brand:#2dd4bf; --brand-strong:#5eead4; --on-brand:#042f2b;
+          --brand-soft:#123a38; --soft:#192b34; --header:#101c23; --shadow:0 1px 3px rgba(0,0,0,.45);
+          --ok:#62d394; --ok-bg:#12382a; --warn:#f6c35a; --warn-bg:#4a3510; --bad:#ff9a90; --bad-bg:#4a1d1a; --info:#86b7f0; --info-bg:#14304b; --grey:#9db2bb; --grey-bg:#223640; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'Segoe UI',Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); font-size:15px; }
+  a { color:var(--brand-strong); }
+  header { background:var(--header); border-bottom:1px solid var(--line); padding:10px 20px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; top:0; z-index:5; }
+  .brand { display:flex; align-items:center; gap:8px; font-weight:700; font-size:20px; color:var(--text); }
+  .brand svg { width:28px; height:28px; }
+  .sep { width:1px; height:26px; background:var(--line); }
+  .pill { background:var(--brand-soft); color:var(--brand-strong); padding:5px 12px; border-radius:999px; font-weight:600; font-size:14px; }
+  .spacer { flex:1; }
+  .iconbtn { background:var(--soft); color:var(--text); border:1px solid var(--line); border-radius:999px; width:38px; height:38px; font-size:17px; cursor:pointer; margin:0; padding:0; }
+  nav.tabs { display:flex; gap:6px; padding:0 20px; background:var(--header); border-bottom:1px solid var(--line); overflow-x:auto; }
+  nav.tabs button { background:transparent; color:var(--muted); border:0; border-bottom:3px solid transparent; padding:12px 16px; font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap; margin:0; border-radius:0; }
+  nav.tabs button.active { color:var(--brand-strong); border-bottom-color:var(--brand); }
+  main { max-width:1100px; margin:0 auto; padding:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; box-shadow:var(--shadow); margin-bottom:14px; }
+  .card h3 { margin:0 0 10px; font-size:17px; }
+  h2 { font-size:20px; margin:0 0 12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:14px; }
+  .stat .label { color:var(--muted); font-size:13px; } .stat .value { font-size:26px; font-weight:700; margin:4px 0; } .stat .sub { color:var(--muted); font-size:12px; }
+  .stat.link { cursor:pointer; } .stat.link:hover { border-color:var(--brand); }
+  button, .btn { display:inline-block; margin:6px 8px 0 0; padding:9px 16px; border-radius:12px; border:1px solid var(--brand); background:var(--brand); color:var(--on-brand); font-size:15px; font-weight:600; cursor:pointer; text-decoration:none; }
+  button.ghost, .btn.ghost { background:transparent; color:var(--brand-strong); }
+  button.primary { background:var(--brand); color:var(--on-brand); }
+  button.danger { background:var(--bad-bg); color:var(--bad); border-color:var(--bad); }
+  button:disabled, .btn.disabled { opacity:.5; cursor:not-allowed; pointer-events:none; }
+  input, select, textarea { padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--text); font-size:15px; font-family:inherit; }
+  textarea { width:100%; }
   label { font-size:13px; color:var(--muted); display:block; margin-bottom:4px; }
   .row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
   .scroll { overflow-x:auto; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
-  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; }
-  tbody tr.click { cursor:pointer; }
-  tbody tr.click:hover { background:var(--soft); }
-  .badge { display:inline-block; padding:2px 9px; border-radius:12px; font-size:12px; border:1px solid currentColor; }
-  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); } .info { color:var(--info); } .muted { color:var(--muted); }
-  .error { color:var(--bad); background:var(--soft); border:1px solid var(--bad); border-radius:6px; padding:10px; margin-bottom:12px; }
+  th, td { text-align:left; padding:10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  thead th { color:var(--muted); font-weight:700; font-size:12px; text-transform:uppercase; background:var(--brand-soft); }
+  tbody tr.click { cursor:pointer; } tbody tr.click:hover { background:var(--soft); }
+  .chip, .badge { display:inline-block; padding:4px 11px; border-radius:999px; font-size:13px; font-weight:600; white-space:nowrap; }
+  .chip.ok { background:var(--ok-bg); color:var(--ok); } .chip.warn { background:var(--warn-bg); color:var(--warn); } .chip.bad { background:var(--bad-bg); color:var(--bad); }
+  .chip.info { background:var(--info-bg); color:var(--info); } .chip.grey { background:var(--grey-bg); color:var(--grey); }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); } .info { color:var(--info); } .muted { color:var(--muted); }
+  .error { color:var(--bad); background:var(--bad-bg); border-radius:10px; padding:10px; margin-bottom:12px; }
+  .notice { color:var(--ok); background:var(--ok-bg); border-radius:10px; padding:10px; margin-bottom:12px; }
   .login { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
-  .login form { width:100%; max-width:360px; }
+  .login form { width:100%; max-width:400px; }
   .login input { width:100%; margin-bottom:12px; }
+  .quick { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .quick button { margin:0; padding:7px 12px; font-size:13px; }
+  .floating { position:fixed; top:14px; right:14px; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; justify-content:flex-end; z-index:20; }
+  .panel { background:var(--bg); width:100%; max-width:640px; height:100%; overflow-y:auto; padding:18px; }
+  .kv { display:grid; grid-template-columns:150px 1fr; gap:8px 12px; font-size:15px; } .kv span:nth-child(odd) { color:var(--muted); }
+  .section { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; } .section h3 { font-size:15px; margin:0 0 8px; }
+  .item { background:var(--soft); border-radius:10px; padding:9px 11px; margin-bottom:8px; font-size:14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .pager { display:flex; gap:10px; align-items:center; justify-content:flex-end; margin-top:12px; font-size:13px; color:var(--muted); }
   .bars { display:flex; align-items:flex-end; gap:10px; height:150px; padding-top:10px; }
   .bar { flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%; font-size:12px; color:var(--muted); }
-  .bar div { width:100%; max-width:46px; background:var(--brand); border-radius:4px 4px 0 0; min-height:2px; }
-  .bar b { color:var(--text); margin-bottom:3px; }
-  .pager { display:flex; gap:10px; align-items:center; justify-content:flex-end; margin-top:12px; font-size:13px; color:var(--muted); }
-  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; justify-content:flex-end; z-index:10; }
-  .panel { background:var(--card); width:100%; max-width:560px; height:100%; overflow-y:auto; padding:20px; border-left:1px solid var(--line); }
-  .kv { display:grid; grid-template-columns:140px 1fr; gap:6px 12px; font-size:14px; margin-bottom:14px; }
-  .kv span:nth-child(odd) { color:var(--muted); }
-  .section { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
-  .section h3 { font-size:14px; margin:0 0 8px; }
-  .item { background:var(--soft); border-radius:6px; padding:8px 10px; margin-bottom:8px; font-size:13px; }
-  .chips { display:flex; flex-wrap:wrap; gap:8px; }
-  .stat.link { cursor:pointer; }
-  .stat.link:hover { border-color:var(--brand); }
-  .notice { color:var(--ok); background:var(--soft); border:1px solid var(--ok); border-radius:6px; padding:10px; margin-bottom:12px; }
-  .form label { margin-top:10px; }
-  .form input, .form select, .form textarea { width:100%; }
-  textarea { padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); font-size:14px; font-family:inherit; }
-  .box { background:var(--soft); border-radius:6px; padding:10px; margin:10px 0; font-size:14px; }
+  .bar div { width:100%; max-width:46px; background:var(--brand); border-radius:6px 6px 0 0; min-height:2px; } .bar b { color:var(--text); margin-bottom:3px; }
+  .form label { margin-top:10px; } .form input, .form select { width:100%; }
+  /* tracking screen */
+  .track { max-width:720px; margin:0 auto; }
+  .topchips { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .mapbox { border-radius:16px; overflow:hidden; border:1px solid var(--line); margin-bottom:14px; background:var(--soft); }
+  .mapfallback { padding:14px; font-size:14px; color:var(--muted); }
+  .steps { display:flex; justify-content:space-between; position:relative; }
+  .steps::before { content:''; position:absolute; top:19px; left:12%; right:12%; height:4px; background:var(--grey-bg); }
+  .step { flex:1; text-align:center; position:relative; font-size:13px; }
+  .step .dot { display:flex; width:40px; height:40px; margin:0 auto 6px; border-radius:50%; background:var(--card); border:3px solid var(--grey-bg); align-items:center; justify-content:center; color:var(--muted); }
+  .step.done .dot { background:var(--brand); border-color:var(--brand); color:var(--on-brand); }
+  .step.current .dot { background:var(--warn-bg); border-color:#f59e0b; color:var(--warn); }
+  .step b { display:block; } .step small { color:var(--muted); }
+  .driver { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .driver .who { flex:1; min-width:140px; } .driver .who b { font-size:19px; display:block; } .driver .who small { color:var(--muted); }
+  .avatar { width:56px; height:56px; border-radius:50%; background:var(--brand-soft); color:var(--brand-strong); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:20px; }
+  .otp { text-align:center; } .otp .digits { font-size:38px; font-weight:800; letter-spacing:10px; color:var(--brand-strong); }
+  .stars { white-space:nowrap; letter-spacing:2px; color:var(--grey-bg); font-size:20px; } .stars .on, .stars button.on { color:#f59e0b; }
+  .stars.picker button { background:transparent; border:0; color:var(--grey-bg); font-size:32px; padding:0 3px; margin:0; } .stars.picker button.on { color:#f59e0b; }
+  .dist { display:flex; align-items:center; gap:10px; width:100%; background:transparent; color:var(--text); border:1px solid transparent; border-radius:10px; margin:2px 0; padding:4px 8px; font-weight:500; }
+  .dist.sel { border-color:var(--brand); background:var(--brand-soft); }
+  .dist .bar2 { flex:1; height:10px; background:var(--grey-bg); border-radius:6px; overflow:hidden; } .dist .bar2 i { display:block; height:100%; background:#f59e0b; }
+  .big-avg { font-size:46px; font-weight:800; line-height:1; }
+  .fb { border-bottom:1px solid var(--line); padding:12px 0; } .fb:last-child { border-bottom:0; }
+  .pump-head { display:flex; align-items:center; gap:14px; flex-wrap:wrap; } .pump-head .ico { font-size:34px; } .pump-head h2 { margin:0; }
+  .open-pill { background:var(--ok-bg); color:var(--ok); padding:8px 16px; border-radius:12px; font-weight:700; } .open-pill.closed { background:var(--grey-bg); color:var(--grey); }
+  .empty { text-align:center; padding:30px 10px; color:var(--muted); }
+  @media (max-width: 520px) { header { padding:8px 12px; gap:8px; } .brand { font-size:18px; } .sep { display:none; } nav.tabs { padding:0 6px; } main { padding:12px; } .pill { padding:4px 10px; font-size:13px; } }
+  .route { display:grid; grid-template-columns:28px 1fr; gap:4px 10px; margin:10px 0; } .route .pin { color:var(--brand-strong); font-size:20px; text-align:center; }
 </style>
 </head>
 <body>
 <div id="root"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<!-- React, ReactDOM and htm come from the vendor folder, so the dashboard works without internet.
+     The internet copies are only a fallback if the vendor folder is missing. The map and Razorpay need the internet and load without blocking the page. -->
+<script src="vendor/react.production.min.js"></script>
+<script src="vendor/react-dom.production.min.js"></script>
+<script src="vendor/htm.umd.js"></script>
 <script>
-const { useState, useEffect } = React;
+(function () {
+  [['React', 'https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js'], ['ReactDOM', 'https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js'], ['htm', 'https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js']]
+    .forEach(function (n) { if (!window[n[0]]) document.write('<script src="' + n[1] + '"><\/script>'); });
+})();
+</script>
+<script async src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script async src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+const { useState, useEffect, useRef } = React;
 const html = htm.bind(React.createElement);
 
-// Same server by default. To use the page from another address (for example Live Server),
-// open it as  ...index.html?api=http://localhost:5000
-const API = new URLSearchParams(location.search).get('api') || '';
+// Same server by default. To use the page from another address (for example Live Server), open it as  ...index.html?api=http://localhost:5000
+const qs = new URLSearchParams(location.search);
+const API = qs.get('api') || '';
+const FAST = qs.get('fast') === '1';                       // used by the automated test: quicker driving
 
 const money = (v) => '\u20B9' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (s) => (s ? new Date(s).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '-');
-const STATUS_CLASS = { requested: 'info', driver_assigned: 'info', on_the_way: 'warn', delivered: 'ok', cancelled: 'muted', disputed: 'bad',
-  created: 'muted', paid: 'ok', refunded: 'warn', failed: 'bad', open: 'bad', in_review: 'warn', resolved: 'ok', rejected: 'muted' };
+const clock = (s) => (s ? new Date(s).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '');
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const ORDER_STATUSES = ['requested', 'driver_assigned', 'on_the_way', 'delivered', 'cancelled', 'disputed'];
+const ACTIVE = ['requested', 'driver_assigned', 'on_the_way'];
 const PAGE = 15;
 
-const Badge = ({ value }) => (value
-  ? html`<span className=${'badge ' + (STATUS_CLASS[value] || 'muted')}>${String(value).replace(/_/g, ' ')}</span>`
-  : html`<span className="muted">-</span>`);
+const CHIPS = {
+  requested: ['Finding a driver', '\u23F3', 'info'], driver_assigned: ['Driver assigned', '\uD83D\uDC64', 'info'], on_the_way: ['On the way', '\uD83D\uDE9A', 'warn'],
+  delivered: ['Delivered', '\u2714', 'ok'], cancelled: ['Cancelled', '\u2716', 'grey'], disputed: ['Disputed', '\u26A0', 'bad'],
+  created: ['Payment pending', '\u23F3', 'grey'], paid: ['Payment received', '\u2714', 'ok'], refunded: ['Refunded', '\u21A9', 'warn'], failed: ['Payment failed', '\u2716', 'bad'], unpaid: ['Unpaid', '\u2022', 'grey'],
+  open: ['Open', '\u25CF', 'bad'], in_review: ['In review', '\u25CF', 'warn'], resolved: ['Resolved', '\u2714', 'ok'], rejected: ['Rejected', '\u2716', 'grey'],
+};
+const Badge = ({ value }) => {
+  if (!value) return html`<span className="muted">-</span>`;
+  const c = CHIPS[value] || [String(value).replace(/_/g, ' '), '', 'grey'];
+  return html`<span className=${'chip ' + c[2]}>${c[1]} ${c[0]}</span>`;
+};
 
 async function api(path, token, opts = {}) {
   const res = await fetch(API + '/api' + path, {
@@ -105,7 +166,7 @@ async function api(path, token, opts = {}) {
   return data;
 }
 
-// Loads data when the page opens and again when the dependencies change or reload() is called
+// Loads data when the page opens and again when the dependencies change or reload() is called. Keeps the old data while reloading.
 function useLoad(fn, deps) {
   const [state, setState] = useState({ data: null, error: '', loading: true });
   const [tick, setTick] = useState(0);
@@ -118,29 +179,142 @@ function useLoad(fn, deps) {
   }, [...deps, tick]);
   return { ...state, reload: () => setTick((t) => t + 1) };
 }
+function usePoll(ms) {
+  const [n, setN] = useState(0);
+  useEffect(() => { const t = setInterval(() => setN((x) => x + 1), ms); return () => clearInterval(t); }, []);
+  return n;
+}
 
-function Login({ onLogin }) {
+const Stars = ({ value }) => html`<span className="stars" aria-label=${value + ' out of 5'}>${[1, 2, 3, 4, 5].map((i) => html`<span key=${i} className=${i <= Math.round(value) ? 'on' : ''}>\u2605</span>`)}</span>`;
+const StarPicker = ({ value, onChange }) => html`<span className="stars picker">${[1, 2, 3, 4, 5].map((i) => html`<button type="button" key=${i} aria-label=${i + ' stars'} className=${i <= value ? 'on' : ''} onClick=${() => onChange(i)}>\u2605</button>`)}</span>`;
+const Avatar = ({ name }) => html`<span className="avatar">${(name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>`;
+const Logo = () => html`<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C16 2 6 13 6 20a10 10 0 0 0 20 0C26 13 16 2 16 2z" fill="#0d9488"/><path d="M16 12c0 0-5 5.5-5 9a5 5 0 0 0 10 0c0-3.500-5-9-5-9z" fill="#ffffff" opacity=".9"/></svg>`;
+
+// ---------- live messages (Socket.IO) for the customer and driver screens ----------
+const LIVE = { socket: null, orderId: null };
+function follow(orderId) {
+  LIVE.orderId = orderId;
+  if (orderId && LIVE.socket && LIVE.socket.connected) LIVE.socket.emit('track:order', { order_id: orderId }, () => {});
+}
+function useSocket(token, role, onEvent) {
+  const handler = useRef(onEvent);
+  handler.current = onEvent;
+  useEffect(() => {
+    if (!token || !['customer', 'driver'].includes(role)) return undefined;
+    let dead = false;
+    const connect = () => {
+      if (dead || !window.io) return;
+      const s = window.io(API || undefined, { auth: { token } });
+      LIVE.socket = s;
+      s.on('connect', () => { if (LIVE.orderId) s.emit('track:order', { order_id: LIVE.orderId }, () => {}); });
+      ['order:status', 'driver:location', 'job:assigned'].forEach((ev) => s.on(ev, (data) => handler.current(ev, data)));
+    };
+    if (window.io) connect();
+    else { const sc = document.createElement('script'); sc.src = API + '/socket.io/socket.io.js'; sc.onload = connect; document.head.appendChild(sc); }
+    return () => { dead = true; if (LIVE.socket) { LIVE.socket.close(); LIVE.socket = null; } };
+  }, [token, role]);
+}
+
+// ---------- the map (Leaflet from the internet; a text fallback when it is not available) ----------
+const COLORS = { pump: '#1d5fa8', customer: '#b42318', driver: '#0d9488' };
+const osm = (lat, lng) => 'https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lng + '#map=16/' + lat + '/' + lng;
+function MiniMap({ points, trail, height = 260 }) {
+  const ref = useRef(null);
+  const st = useRef({});
+  useEffect(() => {
+    if (!window.L || !ref.current) return undefined;
+    const map = window.L.map(ref.current, { zoomControl: false });
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    map.setView([12.9716, 77.5946], 13);
+    st.current = { map, layer: window.L.layerGroup().addTo(map) };
+    return () => { map.remove(); st.current = {}; };
+  }, [!!window.L]);
+  useEffect(() => {
+    const { map, layer } = st.current;
+    if (!map) return;
+    layer.clearLayers();
+    const all = [];
+    points.forEach((p) => {
+      all.push([p.lat, p.lng]);
+      window.L.circleMarker([p.lat, p.lng], { radius: p.kind === 'driver' ? 10 : 8, color: COLORS[p.kind], fillColor: COLORS[p.kind], fillOpacity: 0.9 }).bindTooltip(p.label).addTo(layer);
+    });
+    if (trail && trail.length > 1) window.L.polyline(trail.map((t) => [t.lat, t.lng]), { color: '#f59e0b', weight: 4 }).addTo(layer);
+    if (all.length) map.fitBounds(all, { padding: [30, 30], maxZoom: 16 });
+  }, [JSON.stringify(points), JSON.stringify(trail)]);
+  if (!window.L) {
+    return html`<div className="mapbox"><div className="mapfallback"><b>Map</b> (needs an internet connection)<br/>
+      ${points.map((p) => html`<div key=${p.label}>${p.label}: ${Number(p.lat).toFixed(5)}, ${Number(p.lng).toFixed(5)} <a href=${osm(p.lat, p.lng)} target="_blank" rel="noopener">open</a></div>`)}</div></div>`;
+  }
+  return html`<div className="mapbox"><div ref=${ref} style=${{ height }}></div></div>`;
+}
+
+// ---------- the tracking screen (used by the customer and, in a panel, by the admin) ----------
+function stepsOf(d) {
+  const s = d.status;
+  const paid = ['paid', 'refunded'].includes(d.payment);
+  const onWay = ['on_the_way', 'delivered', 'disputed'].includes(s);
+  const done = ['delivered', 'disputed'].includes(s);
+  return [
+    { label: 'Order Placed', time: clock(d.createdAt), state: 'done' },
+    { label: 'Payment Received', time: paid ? clock(d.paidAt) : '', state: paid ? 'done' : 'todo' },
+    { label: 'On the Way', time: s === 'on_the_way' ? clock(d.updatedAt) : '', state: s === 'on_the_way' ? 'current' : onWay ? 'done' : 'todo' },
+    { label: 'Delivered', time: s === 'delivered' ? clock(d.updatedAt) : '', state: done ? 'done' : 'todo' },
+  ];
+}
+function TrackView({ d, children }) {
+  const points = [];
+  if (d.dest) points.push({ ...d.dest, kind: 'customer', label: 'Delivery point' });
+  if (d.pump && d.pump.lat != null) points.push({ lat: d.pump.lat, lng: d.pump.lng, kind: 'pump', label: d.pump.name });
+  if (d.driverPos && d.driverPos.lat != null) points.push({ lat: d.driverPos.lat, lng: d.driverPos.lng, kind: 'driver', label: 'Driver' });
+  const phone = d.driver && d.driver.phone;
+  return html`<div className="track">
+    <div className="topchips"><span className="chip grey">\u26FD ${Number(d.litres)} L ${cap(d.fuel)}</span><${Badge} value=${d.status} /><${Badge} value=${d.payment} /></div>
+    <${MiniMap} points=${points} trail=${d.trail} />
+    <div className="card"><h3>Delivery Progress</h3>
+      <div className="steps">${stepsOf(d).map((st) => html`<div key=${st.label} className=${'step ' + st.state}>
+        <span className="dot">${st.state === 'done' ? '\u2714' : st.state === 'current' ? '\uD83D\uDE9A' : '\uD83D\uDCCD'}</span><b>${st.label}</b><small>${st.time || '\u00A0'}</small></div>`)}</div></div>
+    ${d.driver && d.driver.name
+      ? html`<div className="card driver"><${Avatar} name=${d.driver.name} /><div className="who"><small>Driver</small><b>${d.driver.name}</b><span className="muted">\u26FD Fuel Delivery Partner</span></div>
+          <a className=${'btn' + (phone ? '' : ' disabled')} href=${phone ? 'tel:' + phone : undefined}>\uD83D\uDCDE Call</a>
+          <a className=${'btn ghost' + (phone ? '' : ' disabled')} href=${phone ? 'sms:' + phone : undefined}>\uD83D\uDCAC Message</a></div>`
+      : html`<div className="card muted">${d.status === 'cancelled' ? 'This order was cancelled.' : 'A driver will be assigned automatically.'}</div>`}
+    <div className="card"><h3>Order Details</h3><div className="kv">
+      <span>Order ID</span><span><b>#${d.id}</b></span>
+      <span>${'Fuel & Quantity'}</span><span><b>${cap(d.fuel)} \u2022 ${Number(d.litres)} L</b></span>
+      <span>Pickup pump</span><span><b>${d.pump ? d.pump.name : '-'}</b></span>
+      <span>Delivery point</span><span><b>${Number(d.dest.lat).toFixed(5)}, ${Number(d.dest.lng).toFixed(5)}</b> <a href=${osm(d.dest.lat, d.dest.lng)} target="_blank" rel="noopener">map</a></span>
+      <span>Total</span><span><b>${money(d.total)}</b></span>
+      <span>Payment Status</span><span><${Badge} value=${d.payment} /></span></div></div>
+    ${children}
+  </div>`;
+}
+
+// ---------- login ----------
+function Login({ onLogin, theme }) {
   const [email, setEmail] = useState('admin@demo.com');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  async function submit(e) {
-    e.preventDefault();
+  async function go(e, p) {
     setBusy(true); setError('');
     try {
-      const d = await api('/auth/login', null, { method: 'POST', body: JSON.stringify({ email, password }) });
-      if (!['admin', 'pump_owner'].includes(d.user.role)) throw new Error('This dashboard is for admin and pump owner accounts only');
+      const d = await api('/auth/login', null, { method: 'POST', body: JSON.stringify({ email: e, password: p }) });
+      if (!['admin', 'pump_owner', 'customer', 'driver'].includes(d.user.role)) throw new Error('This account type cannot use the dashboard');
       onLogin(d.token, d.user);
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
-  return html`<div className="login"><form className="card" onSubmit=${submit}>
-    <h2>Fuel Delivery Dashboard</h2>
+  const demo = (who, em) => html`<button type="button" className="ghost" disabled=${busy} onClick=${() => go(em, 'password123')}>${who}</button>`;
+  return html`<div className="login"><form className="card" onSubmit=${(e) => { e.preventDefault(); go(email, password); }}>
+    <div className="brand" style=${{ marginBottom: 12 }}><${Logo} /> Fuel Relay</div>
+    <p className="muted" style=${{ marginTop: 0 }}>Emergency fuel delivery for stranded motorists</p>
     ${error && html`<div className="error">${error}</div>`}
     <label htmlFor="email">Email</label>
     <input id="email" type="email" value=${email} onInput=${(e) => setEmail(e.target.value)} required />
     <label htmlFor="password">Password</label>
     <input id="password" type="password" value=${password} onInput=${(e) => setPassword(e.target.value)} required />
     <button className="primary" type="submit" disabled=${busy}>${busy ? 'Signing in...' : 'Sign in'}</button>
+    <p className="muted" style=${{ marginBottom: 0 }}>Quick sign in with the demo accounts:</p>
+    <div className="quick">${demo('Admin', 'admin@demo.com')}${demo('Pump owner', 'owner@demo.com')}${demo('Customer', 'customer@demo.com')}${demo('Driver', 'driver1@demo.com')}</div>
   </form></div>`;
 }
 
@@ -181,48 +355,34 @@ function Overview({ call, go }) {
 }
 
 function OrderDetail({ id, call, onClose }) {
-  const d = useLoad(() => call('/admin/orders/' + id), [id]);
-  const x = d.data;
-  return html`<div className="overlay" onClick=${onClose}><div className="panel" onClick=${(e) => e.stopPropagation()}>
-    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>Order #${id}</h2><button className="ghost" onClick=${onClose}>Close</button></div>
-    ${d.error && html`<div className="error">${d.error}</div>`}
-    ${d.loading && !x && html`<p className="muted">Loading...</p>`}
-    ${x && html`<div>
-      <div className="kv">
-        <span>Status</span><span><${Badge} value=${x.order.status} /></span>
-        <span>Fuel</span><span>${x.order.fuel_type}, ${x.order.litres} litres</span>
-        <span>Fuel cost</span><span>${money(x.order.fuel_cost)}</span>
-        <span>Delivery fee</span><span>${money(x.order.delivery_fee)}</span>
-        <span>Total</span><span><b>${money(x.order.total)}</b></span>
-        <span>Created</span><span>${when(x.order.created_at)}</span>
-        <span>Customer</span><span>${x.customer ? x.customer.name + ' (' + x.customer.email + ')' : '-'}</span>
-        <span>Driver</span><span>${x.driver ? x.driver.name + ' (' + x.driver.email + ')' : 'Not assigned'}</span>
-        <span>Pump</span><span>${x.pump ? x.pump.name : '-'}</span>
-        <span>Delivery point</span><span>${x.order.lat.toFixed(5)}, ${x.order.lng.toFixed(5)}</span>
-      </div>
-      <div className="section"><h3>Payments</h3>
+  const dd = useLoad(() => call('/admin/orders/' + id), [id]);
+  const x = dd.data;
+  let view = null;
+  if (x) {
+    const pay = x.payments[x.payments.length - 1];
+    const trail = x.tracking.slice().reverse();
+    const d = { id: x.order.id, fuel: x.order.fuel_type, litres: x.order.litres, status: x.order.status, payment: pay ? pay.status : 'unpaid', total: x.order.total,
+      createdAt: x.order.created_at, updatedAt: x.order.updated_at, paidAt: pay && pay.updated_at, dest: { lat: x.order.lat, lng: x.order.lng },
+      pump: x.pump && { name: x.pump.name, lat: x.pump.lat, lng: x.pump.lng }, driver: x.driver && { name: x.driver.name, phone: x.driver.phone },
+      driverPos: trail.length ? trail[trail.length - 1] : null, trail };
+    view = html`<${TrackView} d=${d}>
+      <div className="card"><h3>Customer</h3><div>${x.customer ? x.customer.name + ' (' + x.customer.email + ')' : '-'}</div></div>
+      <div className="card"><h3>Payments</h3>
         ${x.payments.length === 0 && html`<p className="muted">No payment yet.</p>`}
-        ${x.payments.map((p) => html`<div className="item" key=${p.id}><${Badge} value=${p.status} /> ${money(p.amount)}
-          ${Number(p.refunded_amount) > 0 && html` , refunded ${money(p.refunded_amount)}`}<br/>
-          <span className="muted">${p.razorpay_payment_id || p.razorpay_order_id}</span></div>`)}
-      </div>
-      <div className="section"><h3>Complaints</h3>
+        ${x.payments.map((p) => html`<div className="item" key=${p.id}><${Badge} value=${p.status} /> ${money(p.amount)}${Number(p.refunded_amount) > 0 && html`, refunded ${money(p.refunded_amount)}`}<br/><span className="muted">${p.razorpay_payment_id || p.razorpay_order_id}</span></div>`)}</div>
+      <div className="card"><h3>Complaints</h3>
         ${x.complaints.length === 0 && html`<p className="muted">No complaints.</p>`}
-        ${x.complaints.map((c) => html`<div className="item" key=${c.id}><${Badge} value=${c.status} /> ${c.type.replace(/_/g, ' ')}
-          by ${c.raised_by_name} (${c.raised_by_role})<br/>${c.description}
+        ${x.complaints.map((c) => html`<div className="item" key=${c.id}><${Badge} value=${c.status} /> ${c.type.replace(/_/g, ' ')} by ${c.raised_by_name} (${c.raised_by_role})<br/>${c.description}
           ${c.resolution && html`<br/><span className="muted">Resolution: ${c.resolution}</span>`}
-          ${c.refund_amount && html`<br/><span className="muted">Refund ${money(c.refund_amount)}, ${c.refund_paid ? 'paid back' : 'not paid back yet'}</span>`}</div>`)}
-      </div>
-      <div className="section"><h3>Rating</h3>
-        ${x.rating ? html`<div className="item"><b>${x.rating.rating} / 5</b> ${x.rating.comment || ''}</div>` : html`<p className="muted">Not rated.</p>`}
-      </div>
-      <div className="section"><h3>Last driver position</h3>
-        ${x.tracking.length === 0 ? html`<p className="muted">No positions saved.</p>` : html`<div className="item">
-          ${x.tracking[0].lat.toFixed(5)}, ${x.tracking[0].lng.toFixed(5)}, ${when(x.tracking[0].logged_at)}<br/>
-          <a href=${'https://www.openstreetmap.org/?mlat=' + x.tracking[0].lat + '&mlon=' + x.tracking[0].lng + '#map=17/' + x.tracking[0].lat + '/' + x.tracking[0].lng}
-             target="_blank" rel="noopener">Open on the map</a></div>`}
-      </div>
-    </div>`}
+          ${c.refund_amount && html`<br/><span className="muted">Refund ${money(c.refund_amount)}, ${c.refund_paid ? 'paid back' : 'not paid back yet'}</span>`}</div>`)}</div>
+      <div className="card"><h3>Customer feedback</h3>${x.rating ? html`<div><${Stars} value=${x.rating.rating} /> <b>${x.rating.rating} / 5</b><br/>${x.rating.comment || html`<span className="muted">No comment</span>`}</div>` : html`<p className="muted">Not rated yet.</p>`}</div>
+    <//>`;
+  }
+  return html`<div className="overlay" onClick=${onClose}><div className="panel" onClick=${(e) => e.stopPropagation()}>
+    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>Track Order #${id}</h2><button className="ghost" onClick=${onClose}>Close</button></div>
+    ${dd.error && html`<div className="error">${dd.error}</div>`}
+    ${dd.loading && !x && html`<p className="muted">Loading...</p>`}
+    ${view}
   </div></div>`;
 }
 
@@ -406,9 +566,229 @@ function Refunds({ call }) {
   </div>`;
 }
 
-const FUELS = ['petrol', 'diesel'];
+// ---------- customer feedback ----------
+function Feedback({ call, scope }) {
+  const f = useLoad(() => call(scope === 'admin' ? '/admin/feedback?limit=200' : '/pumps/mine/feedback?limit=200'), []);
+  const [filter, setFilter] = useState(0);
+  const d = f.data;
+  const list = d ? d.feedback.filter((x) => !filter || x.rating === filter) : [];
+  return html`<div>
+    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>Customer feedback</h2><button className="ghost" onClick=${f.reload}>Refresh</button></div>
+    ${f.error && html`<div className="error">${f.error}</div>`}
+    ${d && html`<div className="card" style=${{ display: 'flex', gap: 26, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style=${{ textAlign: 'center', minWidth: 130 }}><div className="big-avg">${d.summary.average === null ? '-' : d.summary.average}</div>
+        <${Stars} value=${d.summary.average || 0} /><div className="muted">${d.summary.count} review${d.summary.count === 1 ? '' : 's'}</div></div>
+      <div style=${{ flex: 1, minWidth: 220 }}>${[5, 4, 3, 2, 1].map((n) => html`<button key=${n} type="button" className=${'dist' + (filter === n ? ' sel' : '')} onClick=${() => setFilter(filter === n ? 0 : n)}>
+        <span style=${{ width: 34 }}>${n} \u2605</span><span className="bar2"><i style=${{ width: (d.summary.count ? Math.round((d.summary.distribution[n] / d.summary.count) * 100) : 0) + '%' }}></i></span><span style=${{ width: 28, textAlign: 'right' }}>${d.summary.distribution[n]}</span></button>`)}</div></div>
+      <div className="card">
+        <div className="row" style=${{ marginBottom: 0 }}><span className="muted">${filter ? 'Showing ' + filter + ' star feedback' : 'Showing all feedback'}</span>${filter ? html`<button className="ghost" onClick=${() => setFilter(0)}>Show all</button>` : null}</div>
+        ${list.length === 0 && html`<div className="empty">No feedback yet.</div>`}
+        ${list.map((x) => html`<div className="fb" key=${x.id}><${Stars} value=${x.rating} /> <b>${x.rating} / 5</b>
+          <div style=${{ margin: '6px 0' }}>${x.comment || html`<span className="muted">No comment</span>`}</div>
+          <div className="muted" style=${{ fontSize: 13 }}>Order #${x.order_id} \u2022 ${x.customer_name} \u2022 Driver: ${x.driver_name || '-'} \u2022 ${x.pump_name} \u2022 ${when(x.created_at)}</div></div>`)}</div>`}
+  </div>`;
+}
 
-function InventoryRow({ pump, fuel, item, call, onSaved }) {
+function FeedbackBlock({ call, orderId }) {
+  const [version, setVersion] = useState(0);
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [msg, setMsg] = useState(null);
+  const r = useLoad(() => call('/ratings/order/' + orderId).catch(() => null), [orderId, version]);
+  async function send() {
+    setMsg(null);
+    try { await call('/ratings', { method: 'POST', body: JSON.stringify({ order_id: orderId, rating, comment: comment.trim() || undefined }) }); setVersion((v) => v + 1); setMsg({ type: 'ok', text: 'Thank you for your feedback!' }); }
+    catch (e) { setMsg({ type: 'error', text: e.message }); }
+  }
+  const done = r.data && r.data.rating;
+  return html`<div className="card"><h3>Your feedback</h3>
+    ${msg && html`<div className=${msg.type === 'ok' ? 'notice' : 'error'}>${msg.text}</div>`}
+    ${done ? html`<div><${Stars} value=${done.rating} /> <b>${done.rating} / 5</b><div>${done.comment || html`<span className="muted">No comment</span>`}</div></div>`
+      : html`<div><div className="muted">How was your fuel delivery?</div><${StarPicker} value=${rating} onChange=${setRating} />
+        <textarea rows="3" placeholder="Tell us more (optional)" value=${comment} onInput=${(e) => setComment(e.target.value)}></textarea>
+        <button disabled=${rating === 0} onClick=${send}>Send feedback</button></div>`}
+  </div>`;
+}
+
+// ---------- customer screens ----------
+async function loadCustomerOrder(call, id) {
+  const [o, pay, trk] = await Promise.all([call('/orders/' + id), call('/payments/order/' + id).catch(() => null), call('/orders/' + id + '/track').catch(() => null)]);
+  const x = o.order;
+  const t = trk && trk.tracking;
+  return { otp: x.otp_code, d: { id: x.id, fuel: x.fuel_type, litres: x.litres, status: x.status, payment: pay ? pay.payment.status : 'unpaid', total: x.total,
+    createdAt: x.created_at, updatedAt: x.updated_at, paidAt: pay && pay.payment.updated_at, dest: { lat: x.lat, lng: x.lng },
+    pump: x.pump_name ? { name: x.pump_name, lat: x.pump_lat, lng: x.pump_lng } : null, driver: x.driver_name ? { name: x.driver_name, phone: x.driver_phone } : null,
+    driverPos: t && t.driver_lat != null ? { lat: t.driver_lat, lng: t.driver_lng } : null, trail: [] } };
+}
+async function payNow(call, orderId) {
+  const c = await call('/payments/create', { method: 'POST', body: JSON.stringify({ order_id: orderId }) });
+  if (!window.Razorpay) throw new Error('Razorpay Checkout could not load (an internet connection is needed). Try /tools/razorpay-test.html');
+  return new Promise((resolve) => {
+    new window.Razorpay({ key: c.key_id, amount: c.amount, currency: c.currency, name: 'Fuel Relay', order_id: c.razorpay_order_id,
+      handler: async (resp) => { await call('/payments/verify', { method: 'POST', body: JSON.stringify(resp) }); resolve(); } }).open();
+  });
+}
+
+function CustomerTrack({ call, live, goNew }) {
+  const poll = usePoll(4000);
+  const [msg, setMsg] = useState(null);
+  const list = useLoad(() => call('/orders/my'), [live.tick, poll]);
+  const active = list.data && list.data.orders.find((o) => ACTIVE.includes(o.status));
+  const id = active ? active.id : null;
+  useEffect(() => { follow(id); }, [id]);
+  const det = useLoad(() => (id ? loadCustomerOrder(call, id) : Promise.resolve(null)), [id, live.tick, poll]);
+  const x = det.data;
+  const run = (fn, ok) => async () => { setMsg(null); try { await fn(); if (ok) setMsg({ type: 'ok', text: ok }); det.reload(); list.reload(); } catch (e) { setMsg({ type: 'error', text: e.message }); } };
+  if (list.loading && !list.data) return html`<p className="muted">Loading...</p>`;
+  if (!id) return html`<div className="track"><div className="card empty"><h2>No active order</h2><p>Order fuel and track the driver here.</p><button onClick=${goNew}>Order fuel</button></div></div>`;
+  if (!x) return html`<p className="muted">Loading...</p>`;
+  const d = { ...x.d };
+  if (live.pos && live.pos.order_id === id) d.driverPos = { lat: live.pos.lat, lng: live.pos.lng };
+  const showOtp = ['driver_assigned', 'on_the_way'].includes(d.status) && x.otp;
+  return html`<div><h2 className="track" style=${{ marginBottom: 10 }}>Track Order #${d.id}</h2>
+    ${msg && html`<div className=${'track ' + (msg.type === 'ok' ? 'notice' : 'error')}>${msg.text}</div>`}
+    <${TrackView} d=${d}>
+      ${showOtp && html`<div className="card otp"><div className="muted">Delivery OTP: tell it to the driver only at delivery</div><div className="digits">${x.otp}</div></div>`}
+      <div className="card"><h3>Actions</h3>
+        ${d.payment === 'unpaid' || d.payment === 'created' ? html`<button onClick=${run(() => payNow(call, d.id), 'Payment received. Thank you!')}>Pay now (Razorpay test)</button>` : null}
+        ${showOtp ? html`<button className="ghost" onClick=${run(() => call('/orders/' + d.id + '/resend-otp', { method: 'POST' }), 'A new OTP was issued.')}>New OTP</button>` : null}
+        ${['requested', 'driver_assigned'].includes(d.status) ? html`<button className="danger" onClick=${run(() => call('/orders/' + d.id + '/cancel', { method: 'POST' }), 'Order cancelled.')}>Cancel order</button>` : null}</div>
+    <//></div>`;
+}
+
+function CustomerNew({ call, onPlaced }) {
+  const [f, setF] = useState({ fuel: 'petrol', litres: '2', lat: '12.9716', lng: '77.5946' });
+  const [pumps, setPumps] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const gps = () => navigator.geolocation && navigator.geolocation.getCurrentPosition((p) => setF({ ...f, lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6) }), () => setMsg({ type: 'error', text: 'Could not read your location.' }));
+  async function find() {
+    setMsg(null);
+    try { setPumps((await call(`/pumps/nearby?lat=${f.lat}&lng=${f.lng}&fuel_type=${f.fuel}&litres=${f.litres}`)).pumps); } catch (e) { setMsg({ type: 'error', text: e.message }); }
+  }
+  async function place() {
+    setMsg(null);
+    try { await call('/orders', { method: 'POST', body: JSON.stringify({ fuel_type: f.fuel, litres: Number(f.litres), lat: Number(f.lat), lng: Number(f.lng) }) }); onPlaced(); }
+    catch (e) { setMsg({ type: 'error', text: e.message }); }
+  }
+  return html`<div className="track"><h2>Order fuel</h2>
+    ${msg && html`<div className=${msg.type === 'ok' ? 'notice' : 'error'}>${msg.text}</div>`}
+    <div className="card form">
+      <div className="row">
+        <div><label htmlFor="fuel">Fuel</label><select id="fuel" value=${f.fuel} onChange=${set('fuel')}><option value="petrol">Petrol</option><option value="diesel">Diesel</option></select></div>
+        <div><label htmlFor="litres">Litres (up to 5)</label><input id="litres" value=${f.litres} onInput=${set('litres')} /></div></div>
+      <div className="row"><div><label htmlFor="lat">Your latitude</label><input id="lat" value=${f.lat} onInput=${set('lat')} /></div>
+        <div><label htmlFor="lng">Your longitude</label><input id="lng" value=${f.lng} onInput=${set('lng')} /></div></div>
+      <p className="muted">The demo pumps are near 12.97, 77.59 (placeholder coordinates).</p>
+      <button type="button" className="ghost" onClick=${gps}>Use my location</button><button type="button" onClick=${find}>Find pumps</button><button type="button" onClick=${place}>Place order</button>
+    </div>
+    ${pumps && html`<div className="card"><h3>Pumps near you</h3>${pumps.length === 0 ? html`<p className="muted">No pump with enough stock within 15 km.</p>`
+      : pumps.map((p) => html`<div className="item" key=${p.id}><b>${p.name}</b> \u2022 ${p.distance_km} km \u2022 ${money(p.price_per_litre)} a litre \u2022 ${p.stock_litres} L in stock</div>`)}</div>`}
+  </div>`;
+}
+
+function CustomerOrders({ call, live }) {
+  const poll = usePoll(6000);
+  const list = useLoad(() => call('/orders/my'), [live.tick, poll]);
+  const orders = list.data ? list.data.orders : [];
+  return html`<div className="track"><h2>My orders</h2>
+    ${list.error && html`<div className="error">${list.error}</div>`}
+    ${list.data && orders.length === 0 && html`<div className="card empty">No orders yet.</div>`}
+    ${orders.map((o) => html`<div key=${o.id}><div className="card"><div className="row" style=${{ marginBottom: 0 }}><b style=${{ flex: 1 }}>Order #${o.id} \u2022 ${cap(o.fuel_type)} ${Number(o.litres)} L \u2022 ${money(o.total)}</b><${Badge} value=${o.status} /></div>
+      <div className="muted" style=${{ fontSize: 13 }}>${when(o.created_at)}</div></div>
+      ${['delivered', 'disputed'].includes(o.status) && html`<${FeedbackBlock} call=${call} orderId=${o.id} />`}</div>`)}
+  </div>`;
+}
+
+// ---------- driver screens ----------
+const DEMO_START = { lat: 12.972, lng: 77.595 };       // the demo driver's start position (near the demo pump)
+const getPosition = (real) => new Promise((resolve) => {
+  if (!real || !navigator.geolocation) return resolve(null);
+  navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }), () => resolve(null), { timeout: 4000 });
+});
+
+function DriverActive({ call, live }) {
+  const poll = usePoll(4000);
+  const [online, setOnline] = useState(sessionStorage.getItem('fr_online') === '1');
+  const [real, setReal] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [otpOpen, setOtpOpen] = useState(false);
+  const [otp, setOtp] = useState('');
+  const drive = useRef(null);
+  const my = useLoad(() => call('/orders/my'), [live.tick, poll]);
+  const act = my.data && my.data.orders.find((o) => ['driver_assigned', 'on_the_way'].includes(o.status));
+  const det = useLoad(() => (act ? call('/orders/' + act.id) : Promise.resolve(null)), [act && act.id, act && act.status, live.tick]);
+  const o = det.data && det.data.order;
+  useEffect(() => () => clearInterval(drive.current), []);
+  const say = (type, text) => setMsg({ type, text });
+  async function goOnline(flag) {
+    setMsg(null);
+    try {
+      await call('/drivers/availability', { method: 'PUT', body: JSON.stringify({ is_available: flag }) });
+      if (flag) { const p = (await getPosition(real)) || DEMO_START; await call('/drivers/location', { method: 'PUT', body: JSON.stringify(p) }); }
+      setOnline(flag); sessionStorage.setItem('fr_online', flag ? '1' : '0'); say('ok', flag ? 'You are online. Waiting for orders.' : 'You are offline.'); my.reload();
+    } catch (e) { say('error', e.message); }
+  }
+  async function start() { setMsg(null); try { await call('/orders/' + o.id + '/start', { method: 'PATCH' }); say('ok', 'Trip started.'); my.reload(); det.reload(); } catch (e) { say('error', e.message); } }
+  async function deliver() {
+    setMsg(null);
+    try {
+      const p = (await getPosition(real)) || { lat: o.lat, lng: o.lng };          // demo: the driver is at the customer's point
+      await call('/orders/' + o.id + '/deliver', { method: 'POST', body: JSON.stringify({ otp: otp.trim(), lat: p.lat, lng: p.lng }) });
+      say('ok', 'Delivered. Well done!'); setOtpOpen(false); setOtp(''); my.reload(); det.reload();
+    } catch (e) { say('error', e.message + (e.attempts_left !== undefined ? '' : '')); }
+  }
+  function simulate() {
+    clearInterval(drive.current);
+    const steps = FAST ? 3 : 12, every = FAST ? 80 : 1500, from = { lat: o.lat + 0.012, lng: o.lng + 0.012 };
+    let i = 0;
+    say('ok', 'Driving to the customer (demo path)...');
+    drive.current = setInterval(async () => {
+      i++;
+      const k = i / steps;
+      try { await call('/drivers/location', { method: 'PUT', body: JSON.stringify({ lat: from.lat + (o.lat - from.lat) * k, lng: from.lng + (o.lng - from.lng) * k }) }); } catch (e) { /* ignore one missed position */ }
+      if (i >= steps) { clearInterval(drive.current); say('ok', 'Arrived. Ask the customer for the OTP.'); }
+    }, every);
+  }
+  const st = o ? { onWay: o.status === 'on_the_way' } : {};
+  return html`<div className="track">
+    <div className="card" style=${{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      <b style=${{ flex: 1 }}>${online ? '\u25CF You are online' : '\u25CB You are offline'}</b>
+      <label style=${{ margin: 0 }}><input type="checkbox" checked=${real} onChange=${(e) => setReal(e.target.checked)} /> Use my real GPS</label>
+      ${online ? html`<button className="ghost" onClick=${() => goOnline(false)}>Go offline</button>` : html`<button onClick=${() => goOnline(true)}>Go online</button>`}</div>
+    ${msg && html`<div className=${msg.type === 'ok' ? 'notice' : 'error'}>${msg.text}</div>`}
+    ${!o ? html`<div className="card empty"><h2>No active delivery</h2><p>${online ? 'Waiting for an order...' : 'Go online to receive orders.'}</p></div>`
+      : html`<div><div className="card" style=${{ background: 'var(--warn-bg)' }}><div className="row" style=${{ marginBottom: 0 }}><b style=${{ flex: 1, fontSize: 20 }}>\uD83D\uDE9A Delivery #${o.id}</b><${Badge} value=${o.status} /></div></div>
+        <div className="card">
+          <div className="row"><div style=${{ flex: 1 }}><div className="muted">Fuel</div><b style=${{ fontSize: 22 }}>${cap(o.fuel_type)}</b></div><div style=${{ flex: 1 }}><div className="muted">Quantity</div><b style=${{ fontSize: 22 }}>${Number(o.litres)} L</b></div></div>
+          <div className="route"><span className="pin">\u25CB</span><div><div className="muted">Pickup (Fuel Source)</div><b>${o.pump_name || 'Pump #' + o.pump_id}</b></div>
+            <span className="pin">\uD83D\uDCCD</span><div><div className="muted">Destination (Delivery)</div><b>${Number(o.lat).toFixed(5)}, ${Number(o.lng).toFixed(5)}</b></div></div>
+          <a className="btn" style=${{ display: 'block', textAlign: 'center' }} href=${'https://www.google.com/maps/dir/?api=1&destination=' + o.lat + ',' + o.lng} target="_blank" rel="noopener">\u27A4 Directions</a>
+          ${o.status === 'driver_assigned' ? html`<button style=${{ width: '100%' }} onClick=${start}>Start trip</button>` : null}
+          ${st.onWay ? html`<button className="ghost" style=${{ width: '100%' }} onClick=${simulate}>Drive to the customer (demo)</button>` : null}
+          <button className="ghost" style=${{ width: '100%' }} disabled=${!st.onWay} onClick=${() => setOtpOpen(!otpOpen)}>\uD83D\uDEE1 Verify Delivery OTP</button>
+          ${otpOpen && st.onWay ? html`<div className="row" style=${{ marginTop: 10 }}><div><label htmlFor="otp">OTP from the customer</label><input id="otp" maxLength="4" value=${otp} onInput=${(e) => setOtp(e.target.value)} /></div><button onClick=${deliver}>Deliver</button></div>` : null}
+        </div>
+        <div className="card"><h3>Delivery Progress</h3><div className="steps">${[['Order Accepted', 'done'], ['Picked Up (' + (o.pump_name || 'pump') + ')', o.status === 'driver_assigned' ? 'todo' : 'done'], ['On the Way', o.status === 'on_the_way' ? 'current' : 'todo'], ['Delivered', 'todo']].map(([l, s]) => html`<div key=${l} className=${'step ' + s}><span className="dot">${s === 'done' ? '\u2714' : s === 'current' ? '\uD83D\uDE9A' : '\uD83D\uDCCD'}</span><b>${l}</b></div>`)}</div></div></div>`}
+  </div>`;
+}
+
+function DriverDone({ call, live }) {
+  const my = useLoad(() => call('/orders/my'), [live.tick]);
+  const rating = useLoad(() => call('/ratings/driver/me'), [live.tick]);
+  const done = my.data ? my.data.orders.filter((o) => !ACTIVE.includes(o.status)) : [];
+  const r = rating.data;
+  return html`<div className="track"><h2>Completed</h2>
+    ${r && html`<div className="card" style=${{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}><div className="big-avg">${r.average === null ? '-' : r.average}</div><div><${Stars} value=${r.average || 0} /><div className="muted">${r.count} rating${r.count === 1 ? '' : 's'} from customers</div></div></div>`}
+    ${r && r.recent.filter((x) => x.comment).map((x) => html`<div className="card" key=${x.order_id}><${Stars} value=${x.rating} /> <b>${x.rating} / 5</b><div>${x.comment}</div></div>`)}
+    ${my.data && done.length === 0 && html`<div className="card empty">No completed deliveries yet.</div>`}
+    ${done.map((o) => html`<div className="card" key=${o.id}><div className="row" style=${{ marginBottom: 0 }}><b style=${{ flex: 1 }}>Delivery #${o.id} \u2022 ${cap(o.fuel_type)} ${Number(o.litres)} L</b><${Badge} value=${o.status} /></div><div className="muted" style=${{ fontSize: 13 }}>${when(o.created_at)}</div></div>`)}
+  </div>`;
+}
+
+// ---------- pump owner screen ----------
+const FUELS = ['petrol', 'diesel'];
+function StockRow({ pump, fuel, item, call, onSaved, editing }) {
   const [price, setPrice] = useState(item ? String(Number(item.price_per_litre)) : '');
   const [stock, setStock] = useState(item ? String(Number(item.stock_litres)) : '');
   const [msg, setMsg] = useState(null);
@@ -422,35 +802,33 @@ function InventoryRow({ pump, fuel, item, call, onSaved }) {
       setMsg({ type: 'ok', text: 'Saved.' }); onSaved();
     } catch (err) { setMsg({ type: 'error', text: err.message }); } finally { setBusy(false); }
   }
-  return html`<tr><td>${fuel}</td>
-    <td><input aria-label=${fuel + ' price'} type="number" step="0.01" min="0" style=${{ width: 110 }} value=${price} onInput=${(e) => setPrice(e.target.value)} /></td>
-    <td><input aria-label=${fuel + ' stock'} type="number" step="0.1" min="0" style=${{ width: 110 }} value=${stock} onInput=${(e) => setStock(e.target.value)} /></td>
-    <td><button className="primary" disabled=${busy} onClick=${save}>${item ? 'Save' : 'Add'}</button></td>
-    <td>${msg && html`<span className=${msg.type === 'ok' ? 'ok' : 'bad'}>${msg.text}</span>`}</td></tr>`;
+  return html`<tr><td><b>\u26FD ${cap(fuel)}</b></td>
+    <td>${editing ? html`<input aria-label=${fuel + ' stock'} type="number" step="0.1" min="0" style=${{ width: 110 }} value=${stock} onInput=${(e) => setStock(e.target.value)} />` : html`<b style=${{ fontSize: 18 }}>${item ? Number(item.stock_litres) + ' L' : 'Not stocked'}</b>`}</td>
+    <td>${editing ? html`<input aria-label=${fuel + ' price'} type="number" step="0.01" min="0" style=${{ width: 110 }} value=${price} onInput=${(e) => setPrice(e.target.value)} />` : (item ? money(item.price_per_litre) : '-')}</td>
+    <td>${editing ? html`<button disabled=${busy} onClick=${save}>${item ? 'Save' : 'Add'}</button>` : null} ${msg && html`<span className=${msg.type === 'ok' ? 'ok' : 'bad'}>${msg.text}</span>`}</td></tr>`;
 }
-
-function PumpCard({ pump, call, reload }) {
+function PumpPanel({ pump, call, reload }) {
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const byFuel = {};
   pump.inventory.forEach((i) => { byFuel[i.fuel_type] = i; });
   async function toggle() {
     setBusy(true); setErr('');
-    try { await call('/pumps/' + pump.id, { method: 'PATCH', body: JSON.stringify({ is_open: !pump.is_open }) }); reload(); }
-    catch (e) { setErr(e.message); } finally { setBusy(false); }
+    try { await call('/pumps/' + pump.id, { method: 'PATCH', body: JSON.stringify({ is_open: !pump.is_open }) }); reload(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
-  return html`<div className="card" data-pump=${pump.id} style=${{ marginBottom: 16 }}>
-    <div className="row" style=${{ marginBottom: 4 }}><h2 style=${{ flex: 1, margin: 0 }}>${pump.name}</h2>
-      <span className=${'badge ' + (pump.is_open ? 'ok' : 'muted')}>${pump.is_open ? 'open' : 'closed'}</span>
+  return html`<div data-pump=${pump.id}>
+    <div className="card pump-head"><span className="ico">\u26FD</span><div style=${{ flex: 1, minWidth: 180 }}><h2>${pump.name}</h2><div className="muted">\uD83D\uDCCD ${pump.address || 'No address'}</div></div>
+      <span className=${'open-pill' + (pump.is_open ? '' : ' closed')}>${pump.is_open ? '\u25CF Open' : '\u25CB Closed'}</span>
       <button className="ghost" disabled=${busy} onClick=${toggle}>${pump.is_open ? 'Close pump' : 'Open pump'}</button></div>
-    <p className="muted" style=${{ marginTop: 0 }}>${pump.address || 'No address'}${!pump.is_open && ' - customers cannot order from a closed pump'}</p>
+    ${!pump.is_open && html`<div className="muted" style=${{ margin: '-6px 0 12px' }}>Customers cannot order from a closed pump.</div>`}
     ${err && html`<div className="error">${err}</div>`}
-    <div className="scroll"><table>
-      <thead><tr><th>Fuel</th><th>Price per litre (\u20B9)</th><th>Stock (litres)</th><th></th><th></th></tr></thead>
-      <tbody>${FUELS.map((f) => html`<${InventoryRow} key=${f} pump=${pump} fuel=${f} item=${byFuel[f]} call=${call} onSaved=${reload} />`)}</tbody>
-    </table></div></div>`;
+    <div className="card"><div className="row" style=${{ marginBottom: 6 }}><div style=${{ flex: 1 }}><h3 style=${{ margin: 0 }}>Inventory</h3><div className="muted">Current fuel stock at your pump</div></div>
+      <button onClick=${() => setEditing(!editing)}>${editing ? 'Done' : '\u21BB Update Stock'}</button></div>
+      <div className="scroll"><table><thead><tr><th>Fuel Type</th><th>Available Stock</th><th>Price per litre</th><th></th></tr></thead>
+        <tbody>${FUELS.map((f) => html`<${StockRow} key=${f} pump=${pump} fuel=${f} item=${byFuel[f]} call=${call} onSaved=${reload} editing=${editing} />`)}</tbody></table></div></div>
+  </div>`;
 }
-
 function AddPump({ call, onAdded }) {
   const [f, setF] = useState({ name: '', address: '', lat: '', lng: '' });
   const [msg, setMsg] = useState(null);
@@ -484,63 +862,67 @@ function AddPump({ call, onAdded }) {
   </form>`;
 }
 
-function MyPumps({ call }) {
-  const list = useLoad(() => call('/pumps/mine'), []);
-  const d = list.data;
+function OwnerPump({ call, live }) {
+  const poll = usePoll(5000);
+  const pumps = useLoad(() => call('/pumps/mine'), [live.tick]);
+  const orders = useLoad(() => call('/pumps/mine/orders?limit=20'), [live.tick, poll]);
+  const d = pumps.data;
   return html`<div>
-    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>My pumps</h2><button className="ghost" onClick=${list.reload}>Refresh</button></div>
-    ${list.error && html`<div className="error">${list.error}</div>`}
-    <${AddPump} call=${call} onAdded=${list.reload} />
-    ${list.loading && !d && html`<p className="muted">Loading...</p>`}
-    ${d && d.pumps.length === 0 && html`<p className="muted">You have no pumps yet. Add one above.</p>`}
-    ${d && d.pumps.map((p) => html`<${PumpCard} key=${p.id} pump=${p} call=${call} reload=${list.reload} />`)}
+    ${pumps.error && html`<div className="error">${pumps.error}</div>`}
+    ${pumps.loading && !d && html`<p className="muted">Loading...</p>`}
+    ${d && d.pumps.length === 0 && html`<p className="muted">You have no pumps yet. Add one below.</p>`}
+    ${d && d.pumps.map((p) => html`<${PumpPanel} key=${p.id} pump=${p} call=${call} reload=${pumps.reload} />`)}
+    <div className="card"><div style=${{ marginBottom: 6 }}><h3 style=${{ margin: 0 }}>\uD83D\uDE9A Pump Orders</h3><div className="muted">Your fuel delivery orders</div></div>
+      <div className="scroll"><table><thead><tr><th>Order #</th><th>Fuel Type</th><th>Quantity</th><th>Total</th><th>Status</th><th>Created</th></tr></thead><tbody>
+        ${orders.data && orders.data.orders.map((o) => html`<tr key=${o.id}><td><b>#${o.id}</b></td><td>${cap(o.fuel_type)}</td><td>${Number(o.litres)} L</td><td>${money(o.total)}</td><td><${Badge} value=${o.status} /></td><td>${when(o.created_at)}</td></tr>`)}
+        ${orders.data && orders.data.orders.length === 0 && html`<tr><td colSpan="6" className="muted">No orders at your pumps yet.</td></tr>`}</tbody></table></div></div>
+    <${AddPump} call=${call} onAdded=${pumps.reload} />
   </div>`;
 }
 
-function OwnerOrders({ call }) {
-  const list = useLoad(() => call('/pumps/mine/orders?limit=100'), []);
-  const d = list.data;
-  return html`<div>
-    <div className="row"><h2 style=${{ flex: 1, margin: 0 }}>Orders at my pumps</h2><button className="ghost" onClick=${list.reload}>Refresh</button></div>
-    ${list.error && html`<div className="error">${list.error}</div>`}
-    <div className="card"><div className="scroll"><table>
-      <thead><tr><th>#</th><th>Pump</th><th>Fuel</th><th>Litres</th><th>Total</th><th>Status</th><th>Created</th></tr></thead>
-      <tbody>
-        ${d && d.orders.map((o) => html`<tr key=${o.id}><td>${o.id}</td><td>${o.pump_name}</td><td>${o.fuel_type}</td><td>${o.litres}</td>
-          <td>${money(o.total)}</td><td><${Badge} value=${o.status} /></td><td>${when(o.created_at)}</td></tr>`)}
-        ${d && d.orders.length === 0 && html`<tr><td colSpan="7" className="muted">No orders at your pumps yet.</td></tr>`}
-        ${list.loading && !d && html`<tr><td colSpan="7" className="muted">Loading...</td></tr>`}
-      </tbody></table></div></div>
-  </div>`;
-}
-
-const ADMIN_TABS = [{ id: 'overview', label: 'Overview' }, { id: 'orders', label: 'Orders' },
-  { id: 'complaints', label: 'Complaints' }, { id: 'refunds', label: 'Refunds' }];
-const OWNER_TABS = [{ id: 'pumps', label: 'My pumps' }, { id: 'orders', label: 'Orders' }];
+const TABS = {
+  admin: [['overview', 'Overview'], ['orders', 'Orders'], ['complaints', 'Complaints'], ['refunds', 'Refunds'], ['feedback', 'Feedback']],
+  pump_owner: [['pump', 'My pump'], ['feedback', 'Feedback']],
+  customer: [['track', 'Track order'], ['new', 'New order'], ['mine', 'My orders']],
+  driver: [['active', 'Active delivery'], ['done', 'Completed']],
+};
+const ROLE_LABEL = { admin: 'Admin', pump_owner: 'Pump Owner', customer: 'Customer', driver: 'Driver' };
 
 function App() {
   const [token, setToken] = useState(sessionStorage.getItem('fd_token'));
   const [role, setRole] = useState(sessionStorage.getItem('fd_role') || 'admin');
-  const [tab, setTab] = useState(sessionStorage.getItem('fd_role') === 'pump_owner' ? 'pumps' : 'overview');
-  const logout = () => { sessionStorage.removeItem('fd_token'); sessionStorage.removeItem('fd_role'); setToken(null); };
-  const login = (t, user) => {
-    sessionStorage.setItem('fd_token', t); sessionStorage.setItem('fd_role', user.role);
-    setToken(t); setRole(user.role); setTab(user.role === 'pump_owner' ? 'pumps' : 'overview');
+  const [tab, setTab] = useState(TABS[sessionStorage.getItem('fd_role') || 'admin'][0][0]);
+  const [live, setLive] = useState({ tick: 0, pos: null });
+  const [theme, setTheme] = useState(document.documentElement.getAttribute('data-theme') || 'light');
+  const toggleTheme = () => {
+    const t = theme === 'dark' ? 'light' : 'dark';
+    setTheme(t); document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('fr_theme', t); } catch (e) { /* storage not available */ }
   };
+  const logout = () => { sessionStorage.removeItem('fd_token'); sessionStorage.removeItem('fd_role'); sessionStorage.removeItem('fr_online'); setToken(null); };
+  const login = (t, user) => { sessionStorage.setItem('fd_token', t); sessionStorage.setItem('fd_role', user.role); setToken(t); setRole(user.role); setTab(TABS[user.role][0][0]); };
+  useSocket(token, role, (ev, data) => setLive((l) => (ev === 'driver:location' ? { ...l, pos: data } : { ...l, tick: l.tick + 1 })));
   // every call sends the token; an expired or rejected token signs the user out
   const call = (path, opts) => api(path, token, opts).catch((e) => { if (e.status === 401) logout(); throw e; });
-  if (!token) return html`<${Login} onLogin=${login} />`;
-  const owner = role === 'pump_owner';
+  const themeBtn = html`<button className="iconbtn" aria-label="Switch between bright and dark mode" title="Bright / dark mode" onClick=${toggleTheme}>${theme === 'dark' ? '\u2600' : '\uD83C\uDF19'}</button>`;
+  if (!token) return html`<div><div className="floating">${themeBtn}</div><${Login} onLogin=${login} /></div>`;
   let view;
-  if (owner) view = tab === 'orders' ? html`<${OwnerOrders} call=${call} />` : html`<${MyPumps} call=${call} />`;
-  else if (tab === 'overview') view = html`<${Overview} call=${call} go=${setTab} />`;
-  else if (tab === 'orders') view = html`<${Orders} call=${call} />`;
-  else if (tab === 'complaints') view = html`<${Complaints} call=${call} />`;
-  else view = html`<${Refunds} call=${call} />`;
+  if (role === 'admin') {
+    view = tab === 'overview' ? html`<${Overview} call=${call} go=${setTab} />` : tab === 'orders' ? html`<${Orders} call=${call} />`
+      : tab === 'complaints' ? html`<${Complaints} call=${call} />` : tab === 'refunds' ? html`<${Refunds} call=${call} />` : html`<${Feedback} call=${call} scope="admin" />`;
+  } else if (role === 'pump_owner') {
+    view = tab === 'pump' ? html`<${OwnerPump} call=${call} live=${live} />` : html`<${Feedback} call=${call} scope="owner" />`;
+  } else if (role === 'customer') {
+    view = tab === 'track' ? html`<${CustomerTrack} call=${call} live=${live} goNew=${() => setTab('new')} />`
+      : tab === 'new' ? html`<${CustomerNew} call=${call} onPlaced=${() => setTab('track')} />` : html`<${CustomerOrders} call=${call} live=${live} />`;
+  } else {
+    view = tab === 'active' ? html`<${DriverActive} call=${call} live=${live} />` : html`<${DriverDone} call=${call} live=${live} />`;
+  }
   return html`<div>
-    <header><h1>${owner ? 'Fuel Delivery Pump Owner' : 'Fuel Delivery Admin'}</h1>
-      <nav>${(owner ? OWNER_TABS : ADMIN_TABS).map((t) => html`<button key=${t.id} className=${tab === t.id ? 'active' : ''} onClick=${() => setTab(t.id)}>${t.label}</button>`)}</nav>
-      <button className="ghost" style=${{ color: '#fff', borderColor: 'rgba(255,255,255,.5)' }} onClick=${logout}>Log out</button></header>
+    <header><span className="brand"><${Logo} /> Fuel Relay</span><span className="sep"></span><span className="pill">${ROLE_LABEL[role]}</span><span className="spacer"></span>
+      ${role === 'admin' ? html`<a href="demo.html" target="_blank" rel="noopener" style=${{ fontSize: 14 }}>Live demo console</a>` : null}
+      ${themeBtn}<button className="ghost" style=${{ margin: 0 }} onClick=${logout}>Log out</button></header>
+    <nav className="tabs">${TABS[role].map(([id, label]) => html`<button key=${id} className=${tab === id ? 'active' : ''} onClick=${() => setTab(id)}>${label}</button>`)}</nav>
     <main>${view}</main>
   </div>`;
 }

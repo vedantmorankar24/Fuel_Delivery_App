@@ -1,4 +1,4 @@
-const { get, post, put, patch, T, resetDb, closeDb, q, q1, register, placeOrder } = require('./helpers/api');
+const { get, post, put, patch, T, resetDb, closeDb, q, q1, register, placeOrder, deliveredOrder } = require('./helpers/api');
 
 beforeEach(resetDb);
 afterAll(closeDb);
@@ -136,5 +136,26 @@ describe('orders at my pumps', () => {
     expect((await get('/api/pumps/mine/orders', other.token)).body.count).toBe(0);
     expect((await get('/api/pumps/mine/orders?limit=0', T.owner)).status).toBe(400);
     expect((await get('/api/pumps/mine/orders', T.admin)).status).toBe(403);
+  });
+});
+
+describe('customer feedback at my pumps', () => {
+  test('the owner sees the feedback on his pumps, customers by first name only', async () => {
+    const o = await deliveredOrder();
+    await post('/api/ratings', T.customer, { order_id: o.id, rating: 5, comment: 'Quick and polite driver' });
+    const r = await get('/api/pumps/mine/feedback', T.owner);
+    expect(r.status).toBe(200);
+    expect(r.body.summary).toEqual({ count: 1, average: 5, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 } });
+    expect(r.body.feedback[0]).toMatchObject({ order_id: o.id, rating: 5, comment: 'Quick and polite driver', customer_name: 'Demo', pump_name: 'City Fuel Station' });
+    expect(JSON.stringify(r.body)).not.toMatch(/Customer/);
+  });
+  test('another owner sees none, and other roles and bad limits are refused', async () => {
+    const o = await deliveredOrder();
+    await post('/api/ratings', T.customer, { order_id: o.id, rating: 4 });
+    const other = await register('owner6@demo.com', 'pump_owner');
+    expect((await get('/api/pumps/mine/feedback', other.token)).body.summary.count).toBe(0);
+    expect((await get('/api/pumps/mine/feedback', T.customer)).status).toBe(403);
+    expect((await get('/api/pumps/mine/feedback', T.admin)).status).toBe(403);
+    expect((await get('/api/pumps/mine/feedback?limit=0', T.owner)).status).toBe(400);
   });
 });

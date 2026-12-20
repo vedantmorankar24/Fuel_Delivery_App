@@ -219,3 +219,22 @@ describe('cancelling', () => {
     expect((await placeOrder()).status).toBe(201);
   });
 });
+
+describe('order detail: pump and driver contact', () => {
+  test('the order shows the pickup pump and the driver, for the customer and the driver', async () => {
+    const id = (await placeOrder()).body.order.id;
+    for (const token of [T.customer, T.driver, T.admin]) {
+      const o = (await get(`/api/orders/${id}`, token)).body.order;
+      expect(o).toMatchObject({ pump_name: 'City Fuel Station', driver_name: 'Driver One' });
+      expect(o.pump_lat).toBeCloseTo(12.97, 2);
+      expect(o.pump_lng).toBeCloseTo(77.59, 2);
+    }
+  });
+  test('a waiting order has no driver yet', async () => {
+    await setDriversAvailable(false);
+    const id = (await placeOrder()).body.order.id;
+    const o = (await get(`/api/orders/${id}`, T.customer)).body.order;
+    expect(o.pump_name).toBe('City Fuel Station');
+    expect(o.driver_name).toBeNull();
+  });
+});

@@ -50,14 +50,17 @@ async function pickDriver(db, pumpId) {
 }
 
 let busy = false;
+let again = false;   // set when a call arrives while a pass is running, so one more pass runs afterwards
 
 // Tries to give every waiting order (status requested, no driver) to the best free driver, oldest first.
 // Never throws. Returns the list of assignments that were made.
 async function assignWaitingOrders(limit = 20) {
-  if (busy) return [];
+  if (busy) { again = true; return []; }
   busy = true;
   const assigned = [];
   try {
+    for (let pass = 0; pass < 3; pass++) {
+    again = false;
     const waiting = await query(`SELECT id FROM orders WHERE status = 'requested' AND driver_id IS NULL ORDER BY id LIMIT $1`, [limit]);
     for (const w of waiting.rows) {
       const db = await pool.connect();
@@ -80,6 +83,8 @@ async function assignWaitingOrders(limit = 20) {
       } finally {
         db.release();
       }
+    }
+    if (!again) break;
     }
   } catch (e) {
     console.error('Assigning waiting orders failed:', e.message);

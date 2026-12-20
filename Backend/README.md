@@ -61,12 +61,14 @@ Send `Authorization: Bearer <token>` on every protected route.
 | GET | /api/ratings/order/:orderId | customer, driver of the order, admin | - |
 | GET | /api/ratings/driver/:id | driver (`me` or own id), admin | - |
 | GET | /api/pumps/mine/orders | pump_owner | limit (query) |
+| GET | /api/pumps/mine/feedback | pump_owner | limit (query) |
 | GET | /api/admin/orders | admin | status, from, to, limit, offset (query) |
 | GET | /api/admin/orders/:id | admin | - |
 | GET | /api/admin/stats | admin | - |
 | GET | /api/admin/stats/daily | admin | days (query, 1 to 90) |
 | GET | /api/admin/users | admin | role, limit, offset (query) |
 | GET | /api/admin/pumps | admin | - |
+| GET | /api/admin/feedback | admin | rating, limit, offset (query) |
 | POST | /api/admin/retry-assignment | admin | - |
 
 Order status flow: `requested` -> `driver_assigned` -> `on_the_way` -> `delivered` (or `cancelled`).
@@ -154,7 +156,7 @@ Waiting orders (no free driver) are retried when a driver goes online or sends a
 
 ### Automated tests
 
-`npm test` runs 210+ tests (Jest and Supertest) in about 30 seconds: login and roles, pumps, orders, OTP delivery,
+`npm test` runs 250+ tests (Jest and Supertest) in about 30 seconds: login and roles, pumps, orders, OTP delivery,
 driver assignment, payments and refunds, complaints, ratings, the admin API and the security rules. `npm run test:coverage`
 also prints how much of the code the tests run (about 91%).
 
@@ -196,6 +198,41 @@ socket.onConnect((_) => socket.emitWithAck('track:order', {'order_id': orderId},
 socket.on('driver:location', (data) => print(data));   // { order_id, lat, lng, at }
 socket.on('order:status', (data) => print(data));      // { order_id, status, driver_id, at }
 ```
+
+### Deployment
+
+Full step-by-step guide: `Deployment_Guide.docx`. In short:
+
+- **Render (free) with the included Blueprint:** put `render.yaml` in the root of the repository, then on Render choose New > Blueprint.
+  It creates the web service and a PostgreSQL database (PostGIS is supported). The server creates its own tables on the first start
+  (`AUTO_DB_SETUP=true`), and `AUTO_SEED=true` adds the demo accounts. Set `TRUST_PROXY=1` (the Blueprint does).
+- **Docker:** `docker compose up --build` runs the API and PostgreSQL with PostGIS. First time only:
+  `docker compose run --rm api npm run db:setup -- --seed`.
+- **Database tools:** `npm run db:setup` creates the tables (`-- --seed` adds the demo data). It refuses to run on a database that
+  already has users, unless you add `--force`, because it deletes everything. `npm run user:create -- --email ... --name ... --role admin`
+  creates an account (set the password in `NEW_USER_PASSWORD`). Use it to make your own admin on a public server.
+- Settings for hosting: `DATABASE_SSL=true` when the database needs an encrypted connection, `TRUST_PROXY=1` behind a hosting proxy,
+  `NODE_ENV=production`, a long random `JWT_SECRET`, and `ENABLE_TEST_PAGE=false`.
+- Free hosting sleeps after about 15 minutes without traffic and needs about a minute to wake up. Open `/api/health` before a demo.
+
+### Fuel Relay dashboard (all four roles)
+
+`http://localhost:5000/dashboard/` has one sign-in for four roles, with quick demo buttons (Admin, Pump owner, Customer, Driver):
+
+- **Customer:** track the order (map, delivery progress, driver card with call and message, delivery OTP, pay, cancel), order fuel, my orders and **feedback** (stars and a comment after delivery).
+- **Driver:** go online or offline, the active delivery (pickup pump, destination, directions, start trip, verify the delivery OTP, a demo drive), and completed deliveries with his rating.
+- **Pump owner:** pump status, inventory (update stock and price), pump orders, add a pump, and the customer feedback on his pumps.
+- **Admin:** overview, orders (with a tracking panel), complaints, refunds, and the **customer feedback** (average, star bars, filter, comments).
+- **Bright and dark mode:** the moon or sun button in the header; the choice is remembered. The page follows the device setting at first.
+- Customer feedback endpoints: `GET /api/admin/feedback` and `GET /api/pumps/mine/feedback` (customers appear by first name only). `GET /api/orders/:id` now also returns `pump_name`, `pump_address`, `pump_lat`, `pump_lng`, `driver_name` and `driver_phone`.
+
+### Live Demo Console (for presentations)
+
+Open `http://localhost:5000/dashboard/demo.html` (or use the link in the admin dashboard header). One screen with the customer, the driver,
+a live map, and the admin and pump owner. Press **Sign in demo accounts**, then use the buttons from left to right: find pumps, driver online,
+place order, pay (Razorpay test), start trip, safety tests (wrong OTP, too far), drive, deliver, complaint, admin refund, cancel, a waiting order
+and the owner's price and open/close buttons. It uses the real API and live tracking. The map and Razorpay Checkout load from the internet.
+`?fast=1` makes the driver drive quickly (used by the automated test).
 
 ## 4. Business rules (all editable in `.env`)
 

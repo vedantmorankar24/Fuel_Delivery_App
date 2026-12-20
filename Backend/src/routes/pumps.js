@@ -92,6 +92,29 @@ router.get('/mine/orders', auth, requireRole('pump_owner'), async (req, res, nex
   }
 });
 
+// GET /api/pumps/mine/feedback?limit=50   (pump owner)
+// Customer feedback on orders supplied by the owner's pumps. Customers appear by first name only.
+router.get('/mine/feedback', auth, requireRole('pump_owner'), async (req, res, next) => {
+  try {
+    const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
+    if (!Number.isInteger(limit) || limit < 1) return res.status(400).json({ error: 'limit must be 1 or more' });
+    const sum = await query(
+      `SELECT COUNT(*)::int AS count, ROUND(AVG(r.rating)::numeric, 2) AS average,
+              COUNT(*) FILTER (WHERE r.rating = 1)::int AS r1, COUNT(*) FILTER (WHERE r.rating = 2)::int AS r2, COUNT(*) FILTER (WHERE r.rating = 3)::int AS r3,
+              COUNT(*) FILTER (WHERE r.rating = 4)::int AS r4, COUNT(*) FILTER (WHERE r.rating = 5)::int AS r5 FROM ratings r JOIN orders o ON o.id = r.order_id JOIN pumps p ON p.id = o.pump_id WHERE p.owner_id = $1`, [req.user.id]);
+    const row = sum.rows[0];
+    const summary = { count: row.count, average: row.count ? Number(row.average) : null, distribution: { 1: row.r1, 2: row.r2, 3: row.r3, 4: row.r4, 5: row.r5 } };
+    const r = await query(
+      `SELECT r.id, r.order_id, r.rating, r.comment, r.created_at, split_part(c.name, ' ', 1) AS customer_name, d.name AS driver_name, p.name AS pump_name
+         FROM ratings r JOIN orders o ON o.id = r.order_id JOIN pumps p ON p.id = o.pump_id
+         JOIN users c ON c.id = o.customer_id LEFT JOIN users d ON d.id = o.driver_id
+        WHERE p.owner_id = $1 ORDER BY r.id DESC LIMIT $2`, [req.user.id, Math.min(limit, 200)]);
+    res.json({ summary, feedback: r.rows });
+  } catch (e) {
+    next(e);
+  }
+});
+
 // PATCH /api/pumps/:id  { is_open: true | false }   (pump owner)
 // Opens or closes one of the owner's pumps. A closed pump is not offered to customers.
 router.patch('/:id', auth, requireRole('pump_owner'), async (req, res, next) => {

@@ -16,7 +16,7 @@ afterAll(closeDb);
 
 const send = (method, url, token) => (method === 'get' ? get(url, token) : post(url, token));
 const endpoints = [['get', '/api/admin/orders'], ['get', '/api/admin/orders/1'], ['get', '/api/admin/stats'],
-  ['get', '/api/admin/stats/daily'], ['get', '/api/admin/users'], ['get', '/api/admin/pumps'], ['post', '/api/admin/retry-assignment']];
+  ['get', '/api/admin/stats/daily'], ['get', '/api/admin/users'], ['get', '/api/admin/pumps'], ['get', '/api/admin/feedback'], ['post', '/api/admin/retry-assignment']];
 
 describe('access control', () => {
   test.each(endpoints)('%s %s needs a token, and only an admin gets in', async (method, url) => {
@@ -114,6 +114,22 @@ describe('statistics', () => {
   });
   test.each(['0', '91', 'abc'])('refuses days=%s', async (days) => {
     expect((await get(`/api/admin/stats/daily?days=${days}`, T.admin)).status).toBe(400);
+  });
+});
+
+describe('customer feedback', () => {
+  test('lists the ratings with names and an overall summary', async () => {
+    const r = await get('/api/admin/feedback', T.admin);
+    expect(r.status).toBe(200);
+    expect(r.body.total).toBe(1);
+    expect(r.body.summary).toEqual({ count: 1, average: 4, distribution: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 0 } });
+    expect(r.body.feedback[0]).toMatchObject({ order_id: o1.id, rating: 4, comment: 'Good', customer_name: 'Demo Customer', driver_name: 'Driver One', pump_name: 'City Fuel Station' });
+  });
+  test('can be filtered by stars, and bad filters are refused', async () => {
+    expect((await get('/api/admin/feedback?rating=4', T.admin)).body.total).toBe(1);
+    expect((await get('/api/admin/feedback?rating=5', T.admin)).body.total).toBe(0);
+    expect((await get('/api/admin/feedback?rating=9', T.admin)).status).toBe(400);
+    expect((await get('/api/admin/feedback?limit=0', T.admin)).status).toBe(400);
   });
 });
 
